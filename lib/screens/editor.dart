@@ -4,8 +4,11 @@
 import 'dart:io';
 
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:flutter/services.dart';
+import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../edit.dart';
 import '../format.dart';
@@ -179,6 +182,116 @@ class _EditorPageState extends State<EditorPage> {
         newPhoto = f.path;
         removePhoto = false;
       });
+    }
+  }
+
+  /// Words for an image search: maker, SKU, brand, model, details, scale.
+  String get searchWords => [
+    for (final k in ['uretici', 'sku', 'marka', 'model', 'detay'])
+      c[k]!.text.trim(),
+    c['olcek']!.text.replaceAll(RegExp(r'[^0-9/:]'), ''),
+  ].where((w) => w.isNotEmpty).join(' ');
+
+  /// Mini GT item code without the -L / -R (left / right hand drive) suffix.
+  String? get miniGtSku {
+    final m = RegExp(
+      r'MGT\d{3,6}',
+      caseSensitive: false,
+    ).firstMatch(c['sku']!.text);
+    return m?.group(0)!.toUpperCase();
+  }
+
+  Future<void> openWeb(String url) async {
+    final ok = await launchUrl(
+      Uri.parse(url),
+      mode: LaunchMode.externalApplication,
+    );
+    if (!ok && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Could not open the browser.')),
+      );
+    }
+  }
+
+  /// Downloads a picture from a link copied in the browser.
+  Future<void> photoFromLink() async {
+    final clip =
+        (await Clipboard.getData(Clipboard.kTextPlain))?.text?.trim() ?? '';
+    if (!mounted) return;
+    final ctl = TextEditingController(
+      text: clip.startsWith('http') ? clip : '',
+    );
+    final link = await showDialog<String>(
+      context: context,
+      builder: (d) => AlertDialog(
+        title: const Text('Picture from a link'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text(
+              'In the browser, long-press the picture and choose "Copy image link" (or "Copy image address"), then come back here.',
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: ctl,
+              autofocus: ctl.text.isEmpty,
+              decoration: const InputDecoration(hintText: 'https://…'),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(d),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(d, ctl.text.trim()),
+            child: const Text('Use picture'),
+          ),
+        ],
+      ),
+    );
+    if (link == null || link.isEmpty || !mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      List<int> bytes;
+      if (link.startsWith('data:image')) {
+        // Google Images thumbnails are often copied as data: links.
+        bytes = UriData.parse(link).contentAsBytes();
+      } else {
+        final r = await http
+            .get(Uri.parse(link))
+            .timeout(const Duration(seconds: 30));
+        final type = r.headers['content-type'] ?? '';
+        if (r.statusCode != 200 ||
+            !(type.startsWith('image/') ||
+                type.isEmpty ||
+                type.contains('octet'))) {
+          throw Exception(
+            r.statusCode != 200
+                ? 'HTTP ${r.statusCode}'
+                : 'that link is a page, not a picture',
+          );
+        }
+        bytes = r.bodyBytes;
+      }
+      final f = File(
+        '${Directory.systemTemp.path}/web_${DateTime.now().millisecondsSinceEpoch}.img',
+      );
+      await f.writeAsBytes(bytes);
+      if (!mounted) return;
+      setState(() {
+        newPhoto = f.path;
+        removePhoto = false;
+      });
+    } catch (e) {
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            'Could not get the picture ($e). Or save it to the phone and use Gallery.',
+          ),
+        ),
+      );
     }
   }
 
@@ -432,6 +545,26 @@ class _EditorPageState extends State<EditorPage> {
                 onPressed: () => pickPhoto(ImageSource.gallery),
                 icon: const Icon(Icons.photo_library_outlined),
                 label: const Text('Gallery'),
+              ),
+              TextButton.icon(
+                onPressed: () => openWeb(
+                  'https://www.google.com/search?tbm=isch&q=${Uri.encodeQueryComponent(searchWords)}',
+                ),
+                icon: const Icon(Icons.image_search),
+                label: const Text('Search images'),
+              ),
+              if (miniGtSku != null)
+                TextButton.icon(
+                  onPressed: () => openWeb(
+                    'https://minigt.tsm-models.com/index.php?action=product-search&keywords=$miniGtSku',
+                  ),
+                  icon: const Icon(Icons.verified_outlined),
+                  label: const Text('Mini GT site'),
+                ),
+              TextButton.icon(
+                onPressed: photoFromLink,
+                icon: const Icon(Icons.link),
+                label: const Text('Picture from link'),
               ),
               if (newPhoto != null || url.isNotEmpty)
                 TextButton.icon(
