@@ -1,0 +1,92 @@
+// Costs: totals per category and overall, same maths as the Excel.
+import 'package:material_ui/material_ui.dart';
+
+import '../format.dart';
+import '../money.dart';
+import '../store.dart';
+
+class CostsPage extends StatelessWidget {
+  const CostsPage({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final st = StoreScope.of(context);
+    final t = Theme.of(context).textTheme;
+    final cs = Theme.of(context).colorScheme;
+    final m = st.money;
+    if (m.current == null) {
+      return const SafeArea(child: Center(child: Text('No exchange rates yet. Import your data first.')));
+    }
+    final total = m.sums(st.items);
+    final per = [for (final c in st.cats) (c, m.sums(st.inSheet(c.id)))];
+    final priced = st.items.where((x) => x.tutar != null && (x.tutar ?? 0) > 0).toList()
+      ..sort((a, b) => (m.calc(b).usd ?? 0).compareTo(m.calc(a).usd ?? 0));
+
+    Widget block(String title, Totals s, {bool main = false}) => Card(
+          color: main ? cs.primaryContainer : null,
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: [
+                Expanded(child: Text(title, style: t.titleMedium)),
+                Text('${s.n} in hand', style: t.bodySmall),
+              ]),
+              const SizedBox(height: 6),
+              _kv(context, 'Cost USD', usd(s.usd), big: true),
+              _kv(context, 'Spent TL', tl(s.harc)),
+              _kv(context, 'Deposit TL', tl(s.mev)),
+              _kv(context, 'Today USD based', tl(s.bUsd)),
+              _kv(context, 'Today TL based', '${tl(s.bTl)}  (${usd(s.bTlUsd)})'),
+            ]),
+          ),
+        );
+
+    return SafeArea(
+      child: ListView(padding: const EdgeInsets.all(12), children: [
+        Text('Costs', style: t.titleLarge),
+        Text(
+          'FX ${fmtD(m.current!.date)} · \$ ${nf(m.current!.usd, 2)} · € ${nf(m.current!.eur, 2)} · '
+          'interest ${(st.settings.faiz * 100).toStringAsFixed(0)}%, stopaj ${(st.settings.stopaj * 100).toStringAsFixed(0)}%',
+          style: t.bodySmall?.copyWith(color: cs.outline),
+        ),
+        const SizedBox(height: 8),
+        block('All categories', total, main: true),
+        for (final (c, s) in per) block(c.label, s),
+        const SizedBox(height: 8),
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('Most expensive', style: t.titleMedium),
+              for (final it in priced.where((x) => x.isInHand).take(10))
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: Row(children: [
+                    Expanded(
+                        child: Text('${it.title} ${it.detay}'.trim(), maxLines: 1, overflow: TextOverflow.ellipsis)),
+                    Text(usd(m.calc(it).usd), style: t.titleSmall),
+                  ]),
+                ),
+            ]),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.all(8),
+          child: Text('Sold models stay in the totals; their Satış Kaydı rows subtract the sale price.',
+              style: t.bodySmall?.copyWith(color: cs.outline)),
+        ),
+      ]),
+    );
+  }
+
+  Widget _kv(BuildContext context, String k, String v, {bool big = false}) {
+    final t = Theme.of(context).textTheme;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 2),
+      child: Row(children: [
+        Expanded(child: Text(k, style: t.bodyMedium)),
+        Text(v, style: big ? t.titleMedium?.copyWith(fontWeight: FontWeight.w700) : t.bodyMedium),
+      ]),
+    );
+  }
+}

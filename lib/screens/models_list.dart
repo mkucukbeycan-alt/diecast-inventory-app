@@ -1,0 +1,261 @@
+// Models: category tabs (+ All), search, quick chips, column filters with
+// counts, sort menu. List rows show no prices.
+import 'package:material_ui/material_ui.dart';
+
+import '../filters.dart';
+import '../models.dart';
+import '../store.dart';
+import '../widgets.dart';
+
+class ModelsListPage extends StatefulWidget {
+  const ModelsListPage({super.key});
+  @override
+  State<ModelsListPage> createState() => ModelsListPageState();
+}
+
+class ModelsListPageState extends State<ModelsListPage> {
+  int? sheet; // null = All
+  String chip = 'elde';
+  String sort = 'ord';
+  final filters = <String, String>{};
+  final q = TextEditingController();
+
+  void preset({String? query, Map<String, String>? filters, String? chip, String? sort}) {
+    setState(() {
+      sheet = null;
+      q.text = query ?? '';
+      this.filters
+        ..clear()
+        ..addAll(filters ?? {});
+      if (chip != null) this.chip = chip;
+      if (sort != null) this.sort = sort;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final st = StoreScope.of(context);
+    final cs = Theme.of(context).colorScheme;
+    final base = sheet == null ? st.items : st.inSheet(sheet!);
+    final list = applyAll(st, base, query: q.text, chip: chip, filters: filters, sort: sort);
+    int countIn(int? id) => (id == null ? st.items : st.inSheet(id)).where((x) => x.isInHand).length;
+
+    return SafeArea(
+      child: Column(children: [
+        SizedBox(
+          height: 48,
+          child: ListView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+            children: [
+              _tab('All', countIn(null), sheet == null, () => setState(() => sheet = null)),
+              for (final c in st.cats) _tab(c.label, countIn(c.id), sheet == c.id, () => setState(() => sheet = c.id)),
+            ],
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 4, 12, 4),
+          child: Row(children: [
+            Expanded(
+              child: TextField(
+                controller: q,
+                onChanged: (_) => setState(() {}),
+                decoration: InputDecoration(
+                  prefixIcon: const Icon(Icons.search),
+                  hintText: 'Search',
+                  isDense: true,
+                  border: const OutlineInputBorder(),
+                  suffixIcon: q.text.isEmpty
+                      ? null
+                      : IconButton(
+                          icon: const Icon(Icons.clear),
+                          onPressed: () => setState(() => q.clear()),
+                        ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 4),
+            IconButton.filledTonal(
+              tooltip: 'Filters',
+              icon: Badge(
+                isLabelVisible: filters.isNotEmpty,
+                label: Text('${filters.length}'),
+                child: const Icon(Icons.filter_list),
+              ),
+              onPressed: () => _openFilters(st, base),
+            ),
+            PopupMenuButton<String>(
+              tooltip: 'Sort',
+              icon: const Icon(Icons.sort),
+              initialValue: sort,
+              onSelected: (v) => setState(() => sort = v),
+              itemBuilder: (_) => [
+                for (final o in sortOptions) CheckedPopupMenuItem(value: o[0], checked: sort == o[0], child: Text(o[1])),
+              ],
+            ),
+          ]),
+        ),
+        SizedBox(
+          height: 44,
+          child: ListView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            children: [
+              for (final c in quickChips)
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 3),
+                  child: ChoiceChip(
+                    label: Text(c[1]),
+                    selected: chip == c[0],
+                    onSelected: (_) => setState(() => chip = c[0]),
+                  ),
+                ),
+            ],
+          ),
+        ),
+        if (filters.isNotEmpty)
+          SizedBox(
+            height: 44,
+            child: ListView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              children: [
+                for (final e in filters.entries)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 3),
+                    child: InputChip(
+                      label: Text('${_fLabel(e.key)}: ${e.value}'),
+                      onDeleted: () => setState(() => filters.remove(e.key)),
+                    ),
+                  ),
+                TextButton(onPressed: () => setState(filters.clear), child: const Text('Clear filters')),
+              ],
+            ),
+          ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 2, 16, 2),
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: Text('Showing ${list.length}', style: TextStyle(color: cs.outline, fontSize: 12)),
+          ),
+        ),
+        Expanded(
+          child: list.isEmpty
+              ? const Center(child: Text('No models match this search.'))
+              : ListView.separated(
+                  itemCount: list.length,
+                  separatorBuilder: (_, _) => const Divider(height: 1),
+                  itemBuilder: (_, i) => ItemRow(list[i], showSheet: sheet == null, siblings: list),
+                ),
+        ),
+      ]),
+    );
+  }
+
+  Widget _tab(String label, int n, bool sel, VoidCallback onTap) => Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 3),
+        child: ChoiceChip(label: Text('$label  $n'), selected: sel, onSelected: (_) => onTap()),
+      );
+
+  String _fLabel(String k) => filterKeys.firstWhere((f) => f[0] == k, orElse: () => [k, k])[1];
+
+  Future<void> _openFilters(Store st, List<Item> base) async {
+    await showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (ctx) => StatefulBuilder(builder: (ctx, setSheet) {
+        // Counts for each column reflect the other active filters.
+        return DraggableScrollableSheet(
+          expand: false,
+          initialChildSize: .8,
+          builder: (_, scroll) => ListView(controller: scroll, children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+              child: Row(children: [
+                Text('Filters', style: Theme.of(ctx).textTheme.titleLarge),
+                const Spacer(),
+                TextButton(
+                  onPressed: () {
+                    setState(filters.clear);
+                    setSheet(() {});
+                  },
+                  child: const Text('Clear filters'),
+                ),
+              ]),
+            ),
+            for (final f in filterKeys)
+              if (!(f[0] == 'sheet' && sheet != null))
+                ListTile(
+                  title: Text(f[1]),
+                  subtitle: Text(filters[f[0]] ?? 'Any'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () async {
+                    final v = await _pickValue(st, base, f[0], f[1]);
+                    if (v == null) return;
+                    setState(() => v.isEmpty ? filters.remove(f[0]) : filters[f[0]] = v);
+                    setSheet(() {});
+                  },
+                ),
+          ]),
+        );
+      }),
+    );
+  }
+
+  /// Picker with type-to-search and counts. Returns '' for "Any".
+  Future<String?> _pickValue(Store st, List<Item> base, String key, String label) {
+    final others = Map.of(filters)..remove(key);
+    final l = applyAll(st, base, query: q.text, chip: chip, filters: others);
+    final counts = <String, int>{};
+    for (final it in l) {
+      final v = filterValue(st, it, key);
+      if (v.isEmpty) continue;
+      counts[v] = (counts[v] ?? 0) + 1;
+    }
+    final values = counts.keys.toList()..sort((a, b) => compareFilterValues(st, key, a, b));
+    final search = TextEditingController();
+    return showDialog<String>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(builder: (ctx, setD) {
+        final s = search.text.trim().toLowerCase();
+        final shown = s.isEmpty
+            ? values
+            : values.where((v) => v.toLowerCase().split(RegExp(r'[\s/·\-]+')).any((w) => w.startsWith(s)) || v.toLowerCase().startsWith(s)).toList();
+        return AlertDialog(
+          title: Text(label),
+          contentPadding: const EdgeInsets.fromLTRB(8, 12, 8, 0),
+          content: SizedBox(
+            width: double.maxFinite,
+            height: 420,
+            child: Column(children: [
+              if (values.length > 8)
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  child: TextField(
+                    controller: search,
+                    autofocus: true,
+                    decoration: const InputDecoration(prefixIcon: Icon(Icons.search), hintText: 'Type to search', isDense: true),
+                    onChanged: (_) => setD(() {}),
+                  ),
+                ),
+              Expanded(
+                child: ListView(children: [
+                  ListTile(title: const Text('Any'), onTap: () => Navigator.pop(ctx, '')),
+                  for (final v in shown)
+                    ListTile(
+                      title: Text(v),
+                      trailing: Text('${counts[v]}'),
+                      selected: filters[key] == v,
+                      onTap: () => Navigator.pop(ctx, v),
+                    ),
+                ]),
+              ),
+            ]),
+          ),
+          actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Close'))],
+        );
+      }),
+    );
+  }
+}
