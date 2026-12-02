@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../format.dart';
 import '../money.dart';
 import '../store.dart';
+import '../theme.dart';
 
 class CostsPage extends StatelessWidget {
   const CostsPage({super.key});
@@ -22,12 +23,18 @@ class CostsPage extends StatelessWidget {
     final priced = st.items.where((x) => x.tutar != null && (x.tutar ?? 0) > 0).toList()
       ..sort((a, b) => (m.calc(b).usd ?? 0).compareTo(m.calc(a).usd ?? 0));
 
-    Widget block(String title, Totals s, {bool main = false}) => Card(
-          color: main ? cs.primaryContainer : null,
+    Widget block(String title, Totals s, {bool main = false, Color? accent}) => Card(
+          color: main ? PL.redDark : null,
+          shape: main
+              ? null
+              : RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(16),
+                  side: BorderSide(color: (accent ?? PL.border).withValues(alpha: .7))),
           child: Padding(
             padding: const EdgeInsets.all(12),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Row(children: [
+                if (accent != null) ...[CircleAvatar(radius: 5, backgroundColor: accent), const SizedBox(width: 8)],
                 Expanded(child: Text(title, style: t.titleMedium)),
                 Text('${s.n} in hand', style: t.bodySmall),
               ]),
@@ -43,7 +50,7 @@ class CostsPage extends StatelessWidget {
 
     return SafeArea(
       child: ListView(padding: const EdgeInsets.all(12), children: [
-        Text('Costs', style: t.titleLarge),
+        Text('COSTS', style: PL.heading(26)),
         Text(
           'FX ${fmtD(m.current!.date)} · \$ ${nf(m.current!.usd, 2)} · € ${nf(m.current!.eur, 2)} · '
           'interest ${(st.settings.faiz * 100).toStringAsFixed(0)}%, stopaj ${(st.settings.stopaj * 100).toStringAsFixed(0)}%',
@@ -51,7 +58,7 @@ class CostsPage extends StatelessWidget {
         ),
         const SizedBox(height: 8),
         block('All categories', total, main: true),
-        for (final (c, s) in per) block(c.label, s),
+        for (var i = 0; i < per.length; i++) block(per[i].$1.label, per[i].$2, accent: PL.forCat(i)),
         const SizedBox(height: 8),
         Card(
           child: Padding(
@@ -85,7 +92,7 @@ class CostsPage extends StatelessWidget {
       padding: const EdgeInsets.symmetric(vertical: 2),
       child: Row(children: [
         Expanded(child: Text(k, style: t.bodyMedium)),
-        Text(v, style: big ? t.titleMedium?.copyWith(fontWeight: FontWeight.w700) : t.bodyMedium),
+        Text(v, style: big ? PL.display(26, color: PL.yellow) : t.bodyMedium),
       ]),
     );
   }

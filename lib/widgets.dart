@@ -5,6 +5,7 @@ import 'format.dart';
 import 'models.dart';
 import 'screens/model_detail.dart';
 import 'store.dart';
+import 'theme.dart';
 
 class Thumb extends StatelessWidget {
   final Item item;
@@ -38,20 +39,19 @@ class Thumb extends StatelessWidget {
 }
 
 Color statusColor(BuildContext context, String d) {
-  final cs = Theme.of(context).colorScheme;
   switch (d) {
-    case 'Satıldı':
-      return cs.outline;
-    case 'Satış Kaydı':
-      return cs.tertiary;
+    case 'Koleksiyon':
+      return PL.green;
+    case 'Sarp Koleksiyon':
+      return PL.blue;
     case 'Satılacak':
-      return Colors.orange.shade700;
+      return PL.yellow;
     case 'Lükse Dönecek':
-      return Colors.purple.shade400;
-    case '':
-      return cs.outline;
+      return PL.purple;
+    case 'Satış Kaydı':
+      return PL.orange;
     default:
-      return cs.primary;
+      return PL.muted;
   }
 }
 
@@ -101,8 +101,11 @@ class ItemRow extends StatelessWidget {
           child: ModelDetailPage(items: siblings ?? [it], initial: it),
         ),
       )),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      child: Container(
+        decoration: BoxDecoration(
+          border: Border(left: BorderSide(color: PL.forCat(st.catPos(it.sheet)), width: 3)),
+        ),
+        padding: const EdgeInsets.fromLTRB(9, 9, 12, 9),
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           SizedBox(
             width: 34,
@@ -117,8 +120,8 @@ class ItemRow extends StatelessWidget {
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               if (showSheet)
-                Text(st.catLabel(it.sheet),
-                    style: t.labelSmall?.copyWith(color: Theme.of(context).colorScheme.primary)),
+                Text(st.catLabel(it.sheet).toUpperCase(),
+                    style: t.labelSmall?.copyWith(color: PL.forCat(st.catPos(it.sheet)), letterSpacing: .6)),
               Text(it.title.isNotEmpty ? it.title : (it.detay.isNotEmpty ? it.detay : '—'),
                   style: t.titleSmall, maxLines: 2, overflow: TextOverflow.ellipsis),
               if (d.isNotEmpty || showR)

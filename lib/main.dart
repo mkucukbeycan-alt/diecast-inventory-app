@@ -7,6 +7,7 @@ import 'screens/models_list.dart';
 import 'screens/more.dart';
 import 'screens/overview.dart';
 import 'store.dart';
+import 'theme.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -17,16 +18,14 @@ Future<void> main() async {
 class DiecastApp extends StatelessWidget {
   const DiecastApp({super.key});
 
-  static const seed = Color(0xFF3D5A80); // neutral blue; accent is Mehmet's pick later
-
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
       title: 'Diecast Inventory',
       debugShowCheckedModeBanner: false,
-      themeMode: ThemeMode.system,
-      theme: ThemeData(colorSchemeSeed: seed, brightness: Brightness.light),
-      darkTheme: ThemeData(colorSchemeSeed: seed, brightness: Brightness.dark),
+      themeMode: ThemeMode.dark,
+      theme: PL.theme(),
+      darkTheme: PL.theme(),
       home: const AuthGate(),
     );
   }
@@ -79,14 +78,18 @@ class _SignInPageState extends State<SignInPage> {
   Widget build(BuildContext context) {
     return Scaffold(
       body: SafeArea(
-        child: Center(
+        child: Column(children: [
+          const CheckeredStrip(),
+          Expanded(child: Center(
           child: Padding(
             padding: const EdgeInsets.all(24),
             child: Column(mainAxisSize: MainAxisSize.min, children: [
-              Icon(Icons.directions_car_filled_outlined,
-                  size: 64, color: Theme.of(context).colorScheme.primary),
-              const SizedBox(height: 16),
-              Text('Diecast Inventory', style: Theme.of(context).textTheme.headlineSmall),
+              const CarArt(width: 260),
+              const SizedBox(height: 20),
+              Text.rich(TextSpan(children: [
+                TextSpan(text: 'DIECAST ', style: PL.display(40)),
+                TextSpan(text: 'GARAGE', style: PL.display(40, color: PL.red)),
+              ])),
               const SizedBox(height: 24),
               FilledButton.icon(
                 onPressed: busy ? null : _signIn,
@@ -99,7 +102,8 @@ class _SignInPageState extends State<SignInPage> {
               ],
             ]),
           ),
-        ),
+        )),
+        ]),
       ),
     );
   }
@@ -124,10 +128,10 @@ class _HomeShellState extends State<HomeShell> {
   }
 
   /// Opens the Models tab with a preset filter (used by Overview tiles and bars).
-  void openModels({String? query, Map<String, String>? filters, String? chip, String? sort}) {
+  void openModels({String? query, Map<String, String>? filters, String? chip, String? sort, bool focusSearch = false}) {
     setState(() => tab = 1);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      listKey.currentState?.preset(query: query, filters: filters, chip: chip, sort: sort);
+      listKey.currentState?.preset(query: query, filters: filters, chip: chip, sort: sort, focusSearch: focusSearch);
     });
   }
 
@@ -143,15 +147,73 @@ class _HomeShellState extends State<HomeShell> {
       store: store,
       child: Scaffold(
         body: IndexedStack(index: tab, children: pages),
-        bottomNavigationBar: NavigationBar(
-          selectedIndex: tab,
-          onDestinationSelected: (i) => setState(() => tab = i),
-          destinations: const [
-            NavigationDestination(icon: Icon(Icons.dashboard_outlined), label: 'Overview'),
-            NavigationDestination(icon: Icon(Icons.view_list_outlined), label: 'Models'),
-            NavigationDestination(icon: Icon(Icons.payments_outlined), label: 'Costs'),
-            NavigationDestination(icon: Icon(Icons.more_horiz), label: 'More'),
-          ],
+        bottomNavigationBar: _PitNav(
+          index: tab,
+          onTap: (i) => setState(() => tab = i),
+          onScan: () => ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+              content: Text('Scanning ("Do I have it?" and add from photo) comes in the scan update.'))),
+        ),
+      ),
+    );
+  }
+}
+
+class _PitNav extends StatelessWidget {
+  final int index;
+  final ValueChanged<int> onTap;
+  final VoidCallback onScan;
+  const _PitNav({required this.index, required this.onTap, required this.onScan});
+
+  @override
+  Widget build(BuildContext context) {
+    Widget item(int i, IconData icon, String label) {
+      final sel = i == index;
+      return Expanded(
+        child: InkWell(
+          onTap: () => onTap(i),
+          child: SizedBox(
+            height: 64,
+            child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+              Icon(icon, color: sel ? PL.red : PL.muted, size: 24),
+              const SizedBox(height: 3),
+              Text(label, style: TextStyle(fontSize: 11, color: sel ? PL.red : PL.muted, fontWeight: sel ? FontWeight.w600 : FontWeight.w400)),
+            ]),
+          ),
+        ),
+      );
+    }
+
+    return Container(
+      decoration: const BoxDecoration(color: PL.surface2, border: Border(top: BorderSide(color: PL.border))),
+      child: SafeArea(
+        top: false,
+        child: SizedBox(
+          height: 68,
+          child: Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
+            item(0, Icons.home_outlined, 'Overview'),
+            item(1, Icons.view_list_outlined, 'Models'),
+            Expanded(
+              child: Center(
+                child: Material(
+                  color: PL.red,
+                  shape: const CircleBorder(),
+                  elevation: 6,
+                  shadowColor: PL.red,
+                  child: InkWell(
+                    customBorder: const CircleBorder(),
+                    onTap: onScan,
+                    child: const SizedBox(
+                      width: 56,
+                      height: 56,
+                      child: Icon(Icons.photo_camera_outlined, color: Colors.white, size: 28, semanticLabel: 'Scan'),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            item(2, Icons.bar_chart_outlined, 'Costs'),
+            item(3, Icons.more_horiz, 'More'),
+          ]),
         ),
       ),
     );

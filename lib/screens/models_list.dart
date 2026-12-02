@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../filters.dart';
 import '../models.dart';
 import '../store.dart';
+import '../theme.dart';
 import '../widgets.dart';
 
 class ModelsListPage extends StatefulWidget {
@@ -20,7 +21,10 @@ class ModelsListPageState extends State<ModelsListPage> {
   final filters = <String, String>{};
   final q = TextEditingController();
 
-  void preset({String? query, Map<String, String>? filters, String? chip, String? sort}) {
+  final searchFocus = FocusNode();
+
+  void preset({String? query, Map<String, String>? filters, String? chip, String? sort, bool focusSearch = false}) {
+    if (focusSearch) searchFocus.requestFocus();
     setState(() {
       sheet = null;
       q.text = query ?? '';
@@ -42,14 +46,20 @@ class ModelsListPageState extends State<ModelsListPage> {
 
     return SafeArea(
       child: Column(children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+          child: Align(alignment: Alignment.centerLeft, child: Text('THE COLLECTION', style: PL.heading(26))),
+        ),
         SizedBox(
           height: 48,
           child: ListView(
             scrollDirection: Axis.horizontal,
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
             children: [
-              _tab('All', countIn(null), sheet == null, () => setState(() => sheet = null)),
-              for (final c in st.cats) _tab(c.label, countIn(c.id), sheet == c.id, () => setState(() => sheet = c.id)),
+              _tab('All', countIn(null), sheet == null, PL.red, () => setState(() => sheet = null)),
+              for (var i = 0; i < st.cats.length; i++)
+                _tab(st.cats[i].label, countIn(st.cats[i].id), sheet == st.cats[i].id, PL.forCat(i),
+                    () => setState(() => sheet = st.cats[i].id)),
             ],
           ),
         ),
@@ -59,6 +69,7 @@ class ModelsListPageState extends State<ModelsListPage> {
             Expanded(
               child: TextField(
                 controller: q,
+                focusNode: searchFocus,
                 onChanged: (_) => setState(() {}),
                 decoration: InputDecoration(
                   prefixIcon: const Icon(Icons.search),
@@ -106,6 +117,9 @@ class ModelsListPageState extends State<ModelsListPage> {
                   padding: const EdgeInsets.symmetric(horizontal: 3),
                   child: ChoiceChip(
                     label: Text(c[1]),
+                    showCheckmark: false,
+                    visualDensity: VisualDensity.compact,
+                    labelStyle: TextStyle(color: chip == c[0] ? Colors.white : PL.text, fontSize: 13),
                     selected: chip == c[0],
                     onSelected: (_) => setState(() => chip = c[0]),
                   ),
@@ -152,9 +166,18 @@ class ModelsListPageState extends State<ModelsListPage> {
     );
   }
 
-  Widget _tab(String label, int n, bool sel, VoidCallback onTap) => Padding(
+  Widget _tab(String label, int n, bool sel, Color color, VoidCallback onTap) => Padding(
         padding: const EdgeInsets.symmetric(horizontal: 3),
-        child: ChoiceChip(label: Text('$label  $n'), selected: sel, onSelected: (_) => onTap()),
+        child: ChoiceChip(
+          showCheckmark: false,
+          avatar: sel ? null : CircleAvatar(backgroundColor: color, radius: 5),
+          label: Text('$label  $n'),
+          labelStyle: TextStyle(color: sel ? (color == PL.yellow || color == PL.green ? PL.bg : Colors.white) : PL.text,
+              fontWeight: sel ? FontWeight.w700 : FontWeight.w400),
+          selectedColor: color,
+          selected: sel,
+          onSelected: (_) => onTap(),
+        ),
       );
 
   String _fLabel(String k) => filterKeys.firstWhere((f) => f[0] == k, orElse: () => [k, k])[1];

@@ -7,6 +7,7 @@ import 'package:wakelock_plus/wakelock_plus.dart';
 
 import '../format.dart';
 import '../importer.dart';
+import '../theme.dart';
 import '../store.dart';
 
 class MorePage extends StatefulWidget {
@@ -89,7 +90,7 @@ class _MorePageState extends State<MorePage> {
     final rates = st.rates.reversed.take(15).toList();
     return SafeArea(
       child: ListView(padding: const EdgeInsets.all(12), children: [
-        Text('More', style: t.titleLarge),
+        Text('MORE', style: PL.heading(26)),
         const SizedBox(height: 8),
         Card(
           child: Padding(
