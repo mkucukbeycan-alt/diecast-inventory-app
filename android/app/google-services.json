@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "66863913119",
+    "project_id": "diecast-inventory-72605",
+    "storage_bucket": "diecast-inventory-72605.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:66863913119:android:715650f0b2b7d9e3626aaa",
+        "android_client_info": {
+          "package_name": "app.diecastinventory"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCaEjor2Eo6Sreke85klXXvQuOBnl0YuFk"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
