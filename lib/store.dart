@@ -44,7 +44,9 @@ class Store extends ChangeNotifier {
       final rows = (d.data()?['rows'] as List?) ?? const [];
       rates = [
         for (final r in rows)
-          if (r is List && r.length >= 3 && r[1] is num && r[2] is num)
+          if (r is Map && r['u'] is num && r['e'] is num)
+            Rate('${r['d']}', (r['u'] as num).toDouble(), (r['e'] as num).toDouble())
+          else if (r is List && r.length >= 3 && r[1] is num && r[2] is num)
             Rate('${r[0]}', (r[1] as num).toDouble(), (r[2] as num).toDouble())
       ]..sort((a, b) => a.date.compareTo(b.date));
       notifyListeners();

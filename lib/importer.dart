@@ -86,10 +86,17 @@ Future<ImportSummary> importZip(
   sum.wish = wish.length;
 
   onProgress(const ImportProgress('Saving rates and settings', 0, 1));
+  // Firestore can't store arrays inside arrays, so each [date, usd, eur]
+  // rate row is saved as {d, u, e}.
   final kur = data['kur'] as Map<String, dynamic>?;
   if (kur != null) {
-    await _retry(() => st.metaRef('kur').set(kur));
-    sum.rates = ((kur['rows'] as List?) ?? const []).length;
+    final rows = [
+      for (final r in (kur['rows'] as List?) ?? const [])
+        if (r is List && r.length >= 3) {'d': '${r[0]}', 'u': r[1], 'e': r[2]}
+        else if (r is Map) Map<String, dynamic>.from(r)
+    ];
+    await _retry(() => st.metaRef('kur').set({'rows': rows}));
+    sum.rates = rows.length;
   }
   for (final k in ['settings', 'cats']) {
     final v = data[k];
