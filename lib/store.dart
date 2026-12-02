@@ -24,6 +24,7 @@ class Store extends ChangeNotifier {
   Settings settings = const Settings();
   List<Cat> cats = List.of(defaultCats);
   bool itemsLoaded = false;
+  String geminiKey = '';
   Object? error;
 
   final _subs = <StreamSubscription>[];
@@ -53,6 +54,7 @@ class Store extends ChangeNotifier {
     }, onError: _onError));
     _subs.add(metaRef('settings').snapshots().listen((d) {
       final m = d.data() ?? const {};
+      geminiKey = '${m['geminiKey'] ?? ''}'.trim();
       settings = Settings(
         faiz: (m['faiz'] as num?)?.toDouble() ?? .4,
         stopaj: (m['stopaj'] as num?)?.toDouble() ?? .12,
@@ -74,6 +76,13 @@ class Store extends ChangeNotifier {
     error = e;
     notifyListeners();
   }
+
+  Future<void> saveGeminiKey(String key) =>
+      metaRef('settings').set({'geminiKey': key.trim()}, SetOptions(merge: true));
+
+  /// Links a box barcode to a model so the next scan finds it at once.
+  Future<void> saveBarcode(Item it, String code) =>
+      itemsRef.doc(it.id).set({'barcode': code}, SetOptions(merge: true));
 
   String catLabel(int id) =>
       cats.firstWhere((c) => c.id == id, orElse: () => Cat(id, 'Sheet $id', 'Sheet $id')).label;

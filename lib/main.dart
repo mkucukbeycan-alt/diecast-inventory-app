@@ -6,6 +6,7 @@ import 'screens/costs.dart';
 import 'screens/models_list.dart';
 import 'screens/more.dart';
 import 'screens/overview.dart';
+import 'screens/scan_page.dart';
 import 'store.dart';
 import 'theme.dart';
 
@@ -150,8 +151,7 @@ class _HomeShellState extends State<HomeShell> {
         bottomNavigationBar: _PitNav(
           index: tab,
           onTap: (i) => setState(() => tab = i),
-          onScan: () => ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-              content: Text('Scanning ("Do I have it?" and add from photo) comes in the scan update.'))),
+          onScan: () => ScanPage.start(context, store),
         ),
       ),
     );

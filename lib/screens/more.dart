@@ -82,6 +82,27 @@ class _MorePageState extends State<MorePage> {
     }
   }
 
+  Future<void> _editKey(Store st) async {
+    final c = TextEditingController(text: st.geminiKey);
+    final v = await showDialog<String>(
+      context: context,
+      builder: (d) => AlertDialog(
+        title: const Text('Gemini key'),
+        content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Text('Create a free key at aistudio.google.com/apikey and paste it here. '
+              'It is stored only in your own Firebase data.'),
+          const SizedBox(height: 12),
+          TextField(controller: c, decoration: const InputDecoration(hintText: 'Paste key'), autocorrect: false),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(d), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(d, c.text), child: const Text('Save')),
+        ],
+      ),
+    );
+    if (v != null) await st.saveGeminiKey(v);
+  }
+
   @override
   Widget build(BuildContext context) {
     final st = StoreScope.of(context);
@@ -129,6 +150,16 @@ class _MorePageState extends State<MorePage> {
                     LinearProgressIndicator(value: progress!.total > 0 ? progress!.done / progress!.total : null),
                   ]),
             onTap: progress == null ? () => _import(st) : null,
+          ),
+        ),
+        Card(
+          child: ListTile(
+            leading: const Icon(Icons.auto_awesome, color: PL.yellow),
+            title: const Text('Gemini key'),
+            subtitle: Text(st.geminiKey.isEmpty
+                ? 'Not set. Needed for loose cars in "Do I have it?"'
+                : 'Set (…${st.geminiKey.substring(st.geminiKey.length > 4 ? st.geminiKey.length - 4 : 0)}). Tap to change.'),
+            onTap: () => _editKey(st),
           ),
         ),
         Card(
