@@ -115,8 +115,9 @@ String? parseDate(Object? v) {
   }
   final t = '$v'.trim();
   var m = RegExp(r'^(\d{1,2})[-./](\d{1,2})[-./](\d{4})').firstMatch(t);
-  if (m != null)
+  if (m != null) {
     return '${m[3]}-${m[2]!.padLeft(2, '0')}-${m[1]!.padLeft(2, '0')}';
+  }
   m = RegExp(r'^(\d{4})-(\d{2})-(\d{2})').firstMatch(t);
   if (m != null) return m[0];
   final n = num.tryParse(t);
@@ -151,8 +152,9 @@ List<(String, double, double)> parseRateFile(String name, Uint8List bytes) {
 
 List<(String, double, double)> _parseTcmbXml(String xml) {
   final root = RegExp(r'<Tarih_Date[^>]*>').firstMatch(xml);
-  if (root == null)
+  if (root == null) {
     throw const FormatException('This XML is not a TCMB rates file.');
+  }
   String? attr(String tag, String a) =>
       RegExp('$a="([^"]*)"').firstMatch(tag)?.group(1);
   final d =
@@ -168,10 +170,11 @@ List<(String, double, double)> _parseTcmbXml(String xml) {
   }
 
   final u = rate('USD'), e = rate('EUR');
-  if (d == null || !(u > 0) || !(e > 0))
+  if (d == null || !(u > 0) || !(e > 0)) {
     throw const FormatException(
       'No USD and EUR efektif alış rates in this file.',
     );
+  }
   return [(d, u, e)];
 }
 

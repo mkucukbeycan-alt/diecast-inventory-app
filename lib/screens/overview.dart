@@ -37,8 +37,9 @@ class _OverviewPageState extends State<OverviewPage> {
   @override
   Widget build(BuildContext context) {
     final st = StoreScope.of(context);
-    if (!st.itemsLoaded)
+    if (!st.itemsLoaded) {
       return const Center(child: CircularProgressIndicator());
+    }
     final own = st.items.where((x) => x.isInHand).toList();
     final n = own.length;
     int by(String d) => st.items.where((x) => x.durum == d).length;

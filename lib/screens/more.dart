@@ -167,10 +167,7 @@ class _MorePageState extends State<MorePage> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text('Latest rates', style: t.titleMedium),
-                  Text(
-                    'TCMB efektif alış.',
-                    style: t.bodySmall,
-                  ),
+                  Text('TCMB efektif alış.', style: t.bodySmall),
                   const SizedBox(height: 6),
                   if (rates.isEmpty) const Text('No rates yet.'),
                   for (final r in rates)

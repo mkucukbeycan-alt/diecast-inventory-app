@@ -53,8 +53,9 @@ Future<ImportSummary> importZip(
   void Function(ImportProgress) onProgress,
 ) async {
   final dataFile = zip.findFile('data.json');
-  if (dataFile == null)
+  if (dataFile == null) {
     throw const FormatException('data.json is missing from the file.');
+  }
   final data =
       jsonDecode(utf8.decode(dataFile.readBytes()!)) as Map<String, dynamic>;
   final items = (data['items'] as List).cast<Map<String, dynamic>>();
@@ -123,8 +124,9 @@ Future<ImportSummary> importZip(
     );
   }
   final cats = data['cats'];
-  if (cats is Map<String, dynamic>)
+  if (cats is Map<String, dynamic>) {
     await _retry(() => st.metaRef('cats').set(cats));
+  }
 
   // 2. Photos: each asset once (duplicate SKUs share pictures), skipping
   // those already uploaded. Records are updated every 20 photos, so the app
@@ -140,8 +142,9 @@ Future<ImportSummary> importZip(
   ) {
     for (final (k, f) in [('img', 'imgUrl'), ('thumb', 'thumbUrl')]) {
       final v = '${r[k] ?? ''}';
-      if (v.isNotEmpty)
+      if (v.isNotEmpty) {
         users.putIfAbsent(v, () => []).add((col, '${r['id']}', f));
+      }
     }
   }
 

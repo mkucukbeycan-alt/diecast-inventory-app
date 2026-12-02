@@ -4,13 +4,34 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   final items = [
-    Item('a', {'sku': 'MGT00123', 'uretici': 'Mini GT', 'marka': 'Nissan', 'model': 'GT-R R35', 'durum': 'Koleksiyon'}),
-    Item('b', {'sku': 'PGM-640101', 'uretici': 'PGM', 'marka': 'Porsche', 'model': 'RWB 930', 'durum': 'Koleksiyon'}),
-    Item('c', {'sku': '', 'uretici': 'Tarmac', 'marka': 'Honda', 'model': 'NSX', 'barcode': '4897102011234'}),
+    Item('a', {
+      'sku': 'MGT00123',
+      'uretici': 'Mini GT',
+      'marka': 'Nissan',
+      'model': 'GT-R R35',
+      'durum': 'Koleksiyon',
+    }),
+    Item('b', {
+      'sku': 'PGM-640101',
+      'uretici': 'PGM',
+      'marka': 'Porsche',
+      'model': 'RWB 930',
+      'durum': 'Koleksiyon',
+    }),
+    Item('c', {
+      'sku': '',
+      'uretici': 'Tarmac',
+      'marka': 'Honda',
+      'model': 'NSX',
+      'barcode': '4897102011234',
+    }),
   ];
 
   test('SKU printed with a space still matches', () {
-    final m = localMatches(items, const PhotoRead('MINI GT\nMGT 00123\nNissan GT-R (R35)', []));
+    final m = localMatches(
+      items,
+      const PhotoRead('MINI GT\nMGT 00123\nNissan GT-R (R35)', []),
+    );
     expect(m.first.item.id, 'a');
     expect(m.first.score, greaterThanOrEqualTo(100));
   });
@@ -26,6 +47,9 @@ void main() {
   });
 
   test('unrelated text finds nothing', () {
-    expect(localMatches(items, const PhotoRead('Hot Wheels Ferrari F40', [])), isEmpty);
+    expect(
+      localMatches(items, const PhotoRead('Hot Wheels Ferrari F40', [])),
+      isEmpty,
+    );
   });
 }

@@ -23,11 +23,15 @@ void main() {
   });
 
   test('clean drops empty values and the id', () {
-    expect(clean({'id': 'x', 'a': '', 'b': null, 'c': ' v ', 'd': 0}), {'c': 'v', 'd': 0});
+    expect(clean({'id': 'x', 'a': '', 'b': null, 'c': ' v ', 'd': 0}), {
+      'c': 'v',
+      'd': 0,
+    });
   });
 
   test('TCMB XML', () {
-    const xml = '<?xml version="1.0" encoding="UTF-8"?><Tarih_Date Tarih="02.12.2026" Date="12/02/2026" Bulten_No="2026/230">'
+    const xml =
+        '<?xml version="1.0" encoding="UTF-8"?><Tarih_Date Tarih="02.12.2026" Date="12/02/2026" Bulten_No="2026/230">'
         '<Currency CrossOrder="0" Kod="USD" CurrencyCode="USD"><Unit>1</Unit><BanknoteBuying>42.3456</BanknoteBuying></Currency>'
         '<Currency CrossOrder="9" Kod="EUR" CurrencyCode="EUR"><Unit>1</Unit><BanknoteBuying>49.0101</BanknoteBuying></Currency></Tarih_Date>';
     final r = parseRateFile('today.xml', Uint8List.fromList(utf8.encode(xml)));
@@ -35,7 +39,10 @@ void main() {
   });
 
   test('EVDS xlsx', () {
-    final r = parseRateFile('evds.xlsx', File('test/fixtures/evds.xlsx').readAsBytesSync());
+    final r = parseRateFile(
+      'evds.xlsx',
+      File('test/fixtures/evds.xlsx').readAsBytesSync(),
+    );
     expect(r, [('2026-12-01', 42.1234, 48.9876), ('2026-12-02', 42.2, 49.1)]);
   });
 }

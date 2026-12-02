@@ -147,11 +147,12 @@ class _CheckerPainter extends CustomPainter {
     final light = Paint()..color = PL.text.withValues(alpha: .9);
     for (var row = 0; row < 2; row++) {
       for (var i = 0; i * cell < size.width; i++) {
-        if ((i + row).isEven)
+        if ((i + row).isEven) {
           canvas.drawRect(
             Rect.fromLTWH(i * cell, row * cell, cell, cell),
             light,
           );
+        }
       }
     }
   }

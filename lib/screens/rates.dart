@@ -87,11 +87,12 @@ class RateActions {
     try {
       got = parseRateFile(f.name, await f.xFile.readAsBytes());
     } catch (e) {
-      if (context.mounted)
+      if (context.mounted) {
         _snack(
           context,
           e is FormatException ? e.message : 'Could not read this file.',
         );
+      }
       return;
     }
     got.sort((a, b) => a.$1.compareTo(b.$1));

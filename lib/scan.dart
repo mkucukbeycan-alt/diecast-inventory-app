@@ -143,8 +143,9 @@ List<Match> localMatches(List<Item> items, PhotoRead read) {
     ]) {
       for (final w in f.toUpperCase().split(RegExp(r'[^A-Z0-9]+'))) {
         if (w.length < 3 || _stop.contains(w) || !seen.add(w)) continue;
-        if (tokens.contains(w) || (w.length >= 5 && whole.contains(w)))
+        if (tokens.contains(w) || (w.length >= 5 && whole.contains(w))) {
           wordHits++;
+        }
       }
     }
     if (wordHits > 0) {
@@ -227,8 +228,9 @@ Future<List<String>> _candidates(String key) async {
       bool pre(String n) => RegExp(r'preview|exp').hasMatch(n);
       // Lite models first: they answer in seconds, while the bigger flash
       // models are often overloaded on the free tier or take minutes.
-      if (names.contains('gemini-flash-lite-latest'))
+      if (names.contains('gemini-flash-lite-latest')) {
         out.add('gemini-flash-lite-latest');
+      }
       final lites =
           names.where((n) => ver(n) > 0 && lite(n) && !pre(n)).toList()
             ..sort((a, b) => ver(b).compareTo(ver(a)));
@@ -240,11 +242,12 @@ Future<List<String>> _candidates(String key) async {
       out.addAll(numbered.take(2));
     }
   } catch (_) {}
-  if (out.isEmpty)
+  if (out.isEmpty) {
     return const [
       'gemini-flash-lite-latest',
       'gemini-flash-latest',
     ]; // don't cache a failed lookup
+  }
   return _models = out;
 }
 
