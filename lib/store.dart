@@ -5,18 +5,24 @@ import 'dart:async';
 import 'package:cloud_firestore/cloud_firestore.dart' hide Settings;
 import 'package:material_ui/material_ui.dart';
 
+import 'edit.dart';
 import 'models.dart';
 import 'money.dart';
 
 class Store extends ChangeNotifier {
   final String uid;
   final FirebaseFirestore db;
-  Store(this.uid, {FirebaseFirestore? db}) : db = db ?? FirebaseFirestore.instance;
+  Store(this.uid, {FirebaseFirestore? db})
+    : db = db ?? FirebaseFirestore.instance;
 
-  DocumentReference<Map<String, dynamic>> get root => db.collection('users').doc(uid);
-  CollectionReference<Map<String, dynamic>> get itemsRef => root.collection('items');
-  CollectionReference<Map<String, dynamic>> get wishRef => root.collection('wish');
-  DocumentReference<Map<String, dynamic>> metaRef(String id) => root.collection('meta').doc(id);
+  DocumentReference<Map<String, dynamic>> get root =>
+      db.collection('users').doc(uid);
+  CollectionReference<Map<String, dynamic>> get itemsRef =>
+      root.collection('items');
+  CollectionReference<Map<String, dynamic>> get wishRef =>
+      root.collection('wish');
+  DocumentReference<Map<String, dynamic>> metaRef(String id) =>
+      root.collection('meta').doc(id);
 
   List<Item> items = [];
   List<Item> wish = [];
@@ -32,44 +38,62 @@ class Store extends ChangeNotifier {
   Money get money => Money(rates, settings);
 
   void start() {
-    _subs.add(itemsRef.snapshots().listen((q) {
-      items = q.docs.map((d) => Item(d.id, d.data())).toList();
-      itemsLoaded = true;
-      notifyListeners();
-    }, onError: _onError));
-    _subs.add(wishRef.snapshots().listen((q) {
-      wish = q.docs.map((d) => Item(d.id, d.data())).toList();
-      notifyListeners();
-    }, onError: _onError));
-    _subs.add(metaRef('kur').snapshots().listen((d) {
-      final rows = (d.data()?['rows'] as List?) ?? const [];
-      rates = [
-        for (final r in rows)
-          if (r is Map && r['u'] is num && r['e'] is num)
-            Rate('${r['d']}', (r['u'] as num).toDouble(), (r['e'] as num).toDouble())
-          else if (r is List && r.length >= 3 && r[1] is num && r[2] is num)
-            Rate('${r[0]}', (r[1] as num).toDouble(), (r[2] as num).toDouble())
-      ]..sort((a, b) => a.date.compareTo(b.date));
-      notifyListeners();
-    }, onError: _onError));
-    _subs.add(metaRef('settings').snapshots().listen((d) {
-      final m = d.data() ?? const {};
-      geminiKey = '${m['geminiKey'] ?? ''}'.trim();
-      settings = Settings(
-        faiz: (m['faiz'] as num?)?.toDouble() ?? .4,
-        stopaj: (m['stopaj'] as num?)?.toDouble() ?? .12,
-      );
-      notifyListeners();
-    }, onError: _onError));
-    _subs.add(metaRef('cats').snapshots().listen((d) {
-      final list = (d.data()?['list'] as List?) ?? const [];
-      final parsed = [
-        for (final c in list)
-          if (c is Map) Cat.fromMap(Map<String, dynamic>.from(c))
-      ];
-      cats = parsed.isEmpty ? List.of(defaultCats) : parsed;
-      notifyListeners();
-    }, onError: _onError));
+    _subs.add(
+      itemsRef.snapshots().listen((q) {
+        items = q.docs.map((d) => Item(d.id, d.data())).toList();
+        itemsLoaded = true;
+        notifyListeners();
+      }, onError: _onError),
+    );
+    _subs.add(
+      wishRef.snapshots().listen((q) {
+        wish = q.docs.map((d) => Item(d.id, d.data())).toList();
+        notifyListeners();
+      }, onError: _onError),
+    );
+    _subs.add(
+      metaRef('kur').snapshots().listen((d) {
+        final rows = (d.data()?['rows'] as List?) ?? const [];
+        rates = [
+          for (final r in rows)
+            if (r is Map && r['u'] is num && r['e'] is num)
+              Rate(
+                '${r['d']}',
+                (r['u'] as num).toDouble(),
+                (r['e'] as num).toDouble(),
+              )
+            else if (r is List && r.length >= 3 && r[1] is num && r[2] is num)
+              Rate(
+                '${r[0]}',
+                (r[1] as num).toDouble(),
+                (r[2] as num).toDouble(),
+              ),
+        ]..sort((a, b) => a.date.compareTo(b.date));
+        notifyListeners();
+      }, onError: _onError),
+    );
+    _subs.add(
+      metaRef('settings').snapshots().listen((d) {
+        final m = d.data() ?? const {};
+        geminiKey = '${m['geminiKey'] ?? ''}'.trim();
+        settings = Settings(
+          faiz: (m['faiz'] as num?)?.toDouble() ?? .4,
+          stopaj: (m['stopaj'] as num?)?.toDouble() ?? .12,
+        );
+        notifyListeners();
+      }, onError: _onError),
+    );
+    _subs.add(
+      metaRef('cats').snapshots().listen((d) {
+        final list = (d.data()?['list'] as List?) ?? const [];
+        final parsed = [
+          for (final c in list)
+            if (c is Map) Cat.fromMap(Map<String, dynamic>.from(c)),
+        ];
+        cats = parsed.isEmpty ? List.of(defaultCats) : parsed;
+        notifyListeners();
+      }, onError: _onError),
+    );
   }
 
   void _onError(Object e) {
@@ -78,14 +102,97 @@ class Store extends ChangeNotifier {
   }
 
   Future<void> saveGeminiKey(String key) =>
-      metaRef('settings').set({'geminiKey': key.trim()}, SetOptions(merge: true));
+      metaRef('settings')
+          .set({'geminiKey': key.trim()}, SetOptions(merge: true));
 
   /// Links a box barcode to a model so the next scan finds it at once.
   Future<void> saveBarcode(Item it, String code) =>
       itemsRef.doc(it.id).set({'barcode': code}, SetOptions(merge: true));
 
-  String catLabel(int id) =>
-      cats.firstWhere((c) => c.id == id, orElse: () => Cat(id, 'Sheet $id', 'Sheet $id')).label;
+  // ---------------- editing ----------------
+  // Writes are not awaited by the screens: Firestore applies them to the
+  // offline copy at once and syncs when there is signal.
+
+  int nextNo(int sheet) =>
+      inSheet(sheet).fold<int>(
+        0,
+        (m, x) => (int.tryParse(x.no) ?? 0) > m ? int.parse(x.no) : m,
+      ) +
+      1;
+
+  num nextOrd(int sheet) =>
+      inSheet(sheet).fold<num>(4, (m, x) => x.ord > m ? x.ord : m) + 1;
+
+  /// Saves a model and returns its id. [data] is the whole record.
+  String saveItem(Map<String, dynamic> data, {String? id}) {
+    final ref = id == null ? itemsRef.doc() : itemsRef.doc(id);
+    ref.set(clean(data)).catchError(_onError);
+    return ref.id;
+  }
+
+  void deleteItem(Item it) => itemsRef.doc(it.id).delete().catchError(_onError);
+
+  /// Marks [it] as sold and adds a negative "Satış Kaydı" row, as in the Excel.
+  void sellItem(
+    Item it,
+    Map<String, dynamic> current, {
+    required double price,
+    required String pb,
+    required String date,
+  }) {
+    final sale = Map<String, dynamic>.from(current)
+      ..removeWhere(
+        (k, _) => const {
+          'tutarF',
+          'note',
+          'img',
+          'thumb',
+          'imgUrl',
+          'thumbUrl',
+          'barcode',
+        }.contains(k),
+      )
+      ..addAll({
+        'no': nextNo(it.sheet),
+        'ord': nextOrd(it.sheet),
+        'tutar': -price,
+        'pb': pb,
+        'tarih': date,
+        'durum': 'Satış Kaydı',
+      });
+    final b = db.batch();
+    b.set(itemsRef.doc(it.id), clean({...current, 'durum': 'Satıldı'}));
+    b.set(itemsRef.doc(), clean(sale));
+    b.commit().catchError(_onError);
+  }
+
+  void saveRates(List<Rate> list) {
+    final rows = [
+      for (final r in list..sort((a, b) => a.date.compareTo(b.date)))
+        {'d': r.date, 'u': r.usd, 'e': r.eur},
+    ];
+    metaRef('kur').set({'rows': rows}).catchError(_onError);
+  }
+
+  void saveSettings(double faiz, double stopaj) =>
+      metaRef('settings')
+          .set({'faiz': faiz, 'stopaj': stopaj}, SetOptions(merge: true))
+          .catchError(_onError);
+
+  String saveWish(Map<String, dynamic> data, {String? id}) {
+    final ref = id == null ? wishRef.doc() : wishRef.doc(id);
+    ref.set(clean(data)).catchError(_onError);
+    return ref.id;
+  }
+
+  void deleteWish(String id) => wishRef.doc(id).delete().catchError(_onError);
+
+  String catLabel(int id) => cats
+      .firstWhere(
+        (c) => c.id == id,
+        orElse: () => Cat(id, 'Sheet $id', 'Sheet $id'),
+      )
+      .label;
 
   int catPos(int id) {
     final i = cats.indexWhere((c) => c.id == id);
@@ -105,7 +212,8 @@ class Store extends ChangeNotifier {
 
 /// Makes a [Store] available to the widget tree.
 class StoreScope extends InheritedNotifier<Store> {
-  const StoreScope({super.key, required Store store, required super.child}) : super(notifier: store);
+  const StoreScope({super.key, required Store store, required super.child})
+    : super(notifier: store);
 
   static Store of(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<StoreScope>()!.notifier!;

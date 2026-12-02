@@ -66,7 +66,8 @@ class Item {
   String get durum => s('durum');
   String get note => s('note');
   String get tutarF => s('tutarF');
-  num? get tutar => raw['tutar'] is num ? raw['tutar'] as num : num.tryParse(s('tutar'));
+  num? get tutar =>
+      raw['tutar'] is num ? raw['tutar'] as num : num.tryParse(s('tutar'));
   String get thumbUrl => s('thumbUrl');
   String get imgUrl => s('imgUrl');
   bool get hasPicture => imgUrl.isNotEmpty || thumbUrl.isNotEmpty;
@@ -76,9 +77,19 @@ class Item {
   String get scaleShort => olcek.replaceAll(RegExp(r'[- ]'), '');
 
   /// Words used by search.
-  String get searchText => [no, uretici, sku, seri, marka, model, detay, renk, olcek, malzeme, note]
-      .join(' ')
-      .toLowerCase();
+  String get searchText => [
+    no,
+    uretici,
+    sku,
+    seri,
+    marka,
+    model,
+    detay,
+    renk,
+    olcek,
+    malzeme,
+    note,
+  ].join(' ').toLowerCase();
 }
 
 /// Fields shown on the model page, with English labels.

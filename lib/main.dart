@@ -41,7 +41,9 @@ class AuthGate extends StatelessWidget {
       stream: FirebaseAuth.instance.authStateChanges(),
       builder: (context, snap) {
         if (snap.connectionState == ConnectionState.waiting) {
-          return const Scaffold(body: Center(child: CircularProgressIndicator()));
+          return const Scaffold(
+            body: Center(child: CircularProgressIndicator()),
+          );
         }
         final user = snap.data;
         if (user == null) return const SignInPage();
@@ -79,32 +81,51 @@ class _SignInPageState extends State<SignInPage> {
   Widget build(BuildContext context) {
     return Scaffold(
       body: SafeArea(
-        child: Column(children: [
-          const CheckeredStrip(),
-          Expanded(child: Center(
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: Column(mainAxisSize: MainAxisSize.min, children: [
-              const CarArt(width: 260),
-              const SizedBox(height: 20),
-              Text.rich(TextSpan(children: [
-                TextSpan(text: 'DIECAST ', style: PL.display(40)),
-                TextSpan(text: 'GARAGE', style: PL.display(40, color: PL.red)),
-              ])),
-              const SizedBox(height: 24),
-              FilledButton.icon(
-                onPressed: busy ? null : _signIn,
-                icon: const Icon(Icons.login),
-                label: const Text('Sign in with Google'),
+        child: Column(
+          children: [
+            const CheckeredStrip(),
+            Expanded(
+              child: Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const CarArt(width: 260),
+                      const SizedBox(height: 20),
+                      Text.rich(
+                        TextSpan(
+                          children: [
+                            TextSpan(text: 'DIECAST ', style: PL.display(40)),
+                            TextSpan(
+                              text: 'GARAGE',
+                              style: PL.display(40, color: PL.red),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 24),
+                      FilledButton.icon(
+                        onPressed: busy ? null : _signIn,
+                        icon: const Icon(Icons.login),
+                        label: const Text('Sign in with Google'),
+                      ),
+                      if (err != null) ...[
+                        const SizedBox(height: 16),
+                        Text(
+                          err!,
+                          style: TextStyle(
+                            color: Theme.of(context).colorScheme.error,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
               ),
-              if (err != null) ...[
-                const SizedBox(height: 16),
-                Text(err!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
-              ],
-            ]),
-          ),
-        )),
-        ]),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -129,10 +150,22 @@ class _HomeShellState extends State<HomeShell> {
   }
 
   /// Opens the Models tab with a preset filter (used by Overview tiles and bars).
-  void openModels({String? query, Map<String, String>? filters, String? chip, String? sort, bool focusSearch = false}) {
+  void openModels({
+    String? query,
+    Map<String, String>? filters,
+    String? chip,
+    String? sort,
+    bool focusSearch = false,
+  }) {
     setState(() => tab = 1);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      listKey.currentState?.preset(query: query, filters: filters, chip: chip, sort: sort, focusSearch: focusSearch);
+      listKey.currentState?.preset(
+        query: query,
+        filters: filters,
+        chip: chip,
+        sort: sort,
+        focusSearch: focusSearch,
+      );
     });
   }
 
@@ -162,7 +195,11 @@ class _PitNav extends StatelessWidget {
   final int index;
   final ValueChanged<int> onTap;
   final VoidCallback onScan;
-  const _PitNav({required this.index, required this.onTap, required this.onScan});
+  const _PitNav({
+    required this.index,
+    required this.onTap,
+    required this.onScan,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -173,47 +210,68 @@ class _PitNav extends StatelessWidget {
           onTap: () => onTap(i),
           child: SizedBox(
             height: 64,
-            child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-              Icon(icon, color: sel ? PL.red : PL.muted, size: 24),
-              const SizedBox(height: 3),
-              Text(label, style: TextStyle(fontSize: 11, color: sel ? PL.red : PL.muted, fontWeight: sel ? FontWeight.w600 : FontWeight.w400)),
-            ]),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(icon, color: sel ? PL.red : PL.muted, size: 24),
+                const SizedBox(height: 3),
+                Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 11,
+                    color: sel ? PL.red : PL.muted,
+                    fontWeight: sel ? FontWeight.w600 : FontWeight.w400,
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       );
     }
 
     return Container(
-      decoration: const BoxDecoration(color: PL.surface2, border: Border(top: BorderSide(color: PL.border))),
+      decoration: const BoxDecoration(
+        color: PL.surface2,
+        border: Border(top: BorderSide(color: PL.border)),
+      ),
       child: SafeArea(
         top: false,
         child: SizedBox(
           height: 68,
-          child: Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
-            item(0, Icons.home_outlined, 'Overview'),
-            item(1, Icons.view_list_outlined, 'Models'),
-            Expanded(
-              child: Center(
-                child: Material(
-                  color: PL.red,
-                  shape: const CircleBorder(),
-                  elevation: 6,
-                  shadowColor: PL.red,
-                  child: InkWell(
-                    customBorder: const CircleBorder(),
-                    onTap: onScan,
-                    child: const SizedBox(
-                      width: 56,
-                      height: 56,
-                      child: Icon(Icons.photo_camera_outlined, color: Colors.white, size: 28, semanticLabel: 'Scan'),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              item(0, Icons.home_outlined, 'Overview'),
+              item(1, Icons.view_list_outlined, 'Models'),
+              Expanded(
+                child: Center(
+                  child: Material(
+                    color: PL.red,
+                    shape: const CircleBorder(),
+                    elevation: 6,
+                    shadowColor: PL.red,
+                    child: InkWell(
+                      customBorder: const CircleBorder(),
+                      onTap: onScan,
+                      child: const SizedBox(
+                        width: 56,
+                        height: 56,
+                        child: Icon(
+                          Icons.photo_camera_outlined,
+                          color: Colors.white,
+                          size: 28,
+                          semanticLabel: 'Scan',
+                        ),
+                      ),
                     ),
                   ),
                 ),
               ),
-            ),
-            item(2, Icons.bar_chart_outlined, 'Costs'),
-            item(3, Icons.more_horiz, 'More'),
-          ]),
+              item(2, Icons.bar_chart_outlined, 'Costs'),
+              item(3, Icons.more_horiz, 'More'),
+            ],
+          ),
         ),
       ),
     );

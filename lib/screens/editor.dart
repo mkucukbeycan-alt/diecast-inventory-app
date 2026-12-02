@@ -1,0 +1,753 @@
+// Add or edit a model. Same fields and rules as the web app's editor:
+// price can be a sum like 27*0,71 (kept as formula), the number follows the
+// category, and "I sold it" adds a negative Satış Kaydı row.
+import 'dart:io';
+
+import 'package:cached_network_image/cached_network_image.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../edit.dart';
+import '../format.dart';
+import '../models.dart';
+import '../money.dart';
+import '../photos.dart';
+import '../store.dart';
+import '../theme.dart';
+
+const currencies = ['TL', 'USD', 'EUR'];
+
+class EditorPage extends StatefulWidget {
+  /// The model to edit, or null for a new one.
+  final Item? item;
+
+  /// Starting values for a new model (field names as stored).
+  final Map<String, dynamic>? prefill;
+
+  /// A local photo to use as the picture (Add from photo).
+  final String? photoPath;
+
+  /// Wish-list entry to remove once this new model is saved.
+  final String? wishId;
+
+  const EditorPage({
+    super.key,
+    this.item,
+    this.prefill,
+    this.photoPath,
+    this.wishId,
+  });
+
+  /// Opens the editor for a new model with sensible defaults for [sheet].
+  static Future<void> addNew(
+    BuildContext context, {
+    int? sheet,
+    Map<String, dynamic>? values,
+    String? photoPath,
+    String? wishId,
+  }) {
+    final st = StoreScope.of(context);
+    final sh =
+        sheet ??
+        (values?['sheet'] as int?) ??
+        (st.cats.isNotEmpty ? st.cats.first.id : 0);
+    final last = [...st.inSheet(sh)]..sort((a, b) => b.ord.compareTo(a.ord));
+    final base = <String, dynamic>{
+      'sheet': sh,
+      'no': st.nextNo(sh),
+      'pb': 'TL',
+      'tarih': todayStr(),
+      'durum': 'Koleksiyon',
+      if (last.isNotEmpty) 'olcek': last.first.olcek,
+      if (last.isNotEmpty) 'malzeme': last.first.malzeme,
+      if (sh < 2) 'uretici': 'PGM',
+      ...?values,
+    };
+    return Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => StoreScope(
+          store: st,
+          child: EditorPage(
+            prefill: base,
+            photoPath: photoPath,
+            wishId: wishId,
+          ),
+        ),
+      ),
+    );
+  }
+
+  static Future<void> edit(BuildContext context, Item it) {
+    final st = StoreScope.of(context);
+    return Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => StoreScope(
+          store: st,
+          child: EditorPage(item: it),
+        ),
+      ),
+    );
+  }
+
+  @override
+  State<EditorPage> createState() => _EditorPageState();
+}
+
+const _textFields = [
+  ['uretici', 'Maker'],
+  ['sku', 'SKU'],
+  ['seri', 'Series / type'],
+  ['marka', 'Brand / team'],
+  ['model', 'Model'],
+  ['renk', 'Colour'],
+  ['olcek', 'Scale'],
+  ['malzeme', 'Material'],
+];
+
+class _EditorPageState extends State<EditorPage> {
+  late final Map<String, dynamic> x;
+  late final int origSheet;
+  late final String origNo;
+  final c = <String, TextEditingController>{};
+  String? newPhoto; // local path waiting to upload
+  bool removePhoto = false, saving = false;
+  String? err;
+
+  bool get isNew => widget.item == null;
+
+  @override
+  void initState() {
+    super.initState();
+    x = Map<String, dynamic>.from(
+      widget.item?.raw ?? widget.prefill ?? const {},
+    );
+    newPhoto = widget.photoPath;
+    origSheet = (x['sheet'] as num?)?.toInt() ?? 0;
+    origNo = '${x['no'] ?? ''}';
+    for (final k in [..._textFields.map((f) => f[0]), 'detay', 'note', 'no']) {
+      c[k] = TextEditingController(
+        text: '${x[k] ?? ''}'.replaceAll(RegExp(r'\.0$'), ''),
+      );
+    }
+    c['tutar'] = TextEditingController(
+      text: amountText(
+        x['tutar'] is num
+            ? x['tutar'] as num
+            : num.tryParse('${x['tutar'] ?? ''}'),
+        '${x['tutarF'] ?? ''}',
+      ),
+    );
+  }
+
+  @override
+  void dispose() {
+    for (final t in c.values) {
+      t.dispose();
+    }
+    super.dispose();
+  }
+
+  int get sheet => (x['sheet'] as num?)?.toInt() ?? 0;
+
+  /// Current form values as a record.
+  Map<String, dynamic> read() {
+    final o = Map<String, dynamic>.from(x);
+    for (final f in _textFields) {
+      o[f[0]] = c[f[0]]!.text.trim();
+    }
+    o['detay'] = c['detay']!.text.trim();
+    o['note'] = c['note']!.text.trim();
+    final n = c['no']!.text.trim();
+    o['no'] = n.isEmpty ? null : (int.tryParse(n) ?? n);
+    final a = parseAmt(c['tutar']!.text);
+    if (!a.err) {
+      o['tutar'] = a.v;
+      o['tutarF'] = a.f;
+    }
+    return o;
+  }
+
+  Future<void> pickPhoto(ImageSource src) async {
+    final f = await ImagePicker().pickImage(
+      source: src,
+      maxWidth: 2000,
+      maxHeight: 2000,
+      imageQuality: 90,
+    );
+    if (f != null) {
+      setState(() {
+        newPhoto = f.path;
+        removePhoto = false;
+      });
+    }
+  }
+
+  Future<void> save(Store st) async {
+    final o = read();
+    if (parseAmt(c['tutar']!.text).err) {
+      setState(
+        () => err =
+            'Could not read the price. Type a number or a sum like 27*0,71.',
+      );
+      return;
+    }
+    if ('${o['marka'] ?? ''}${o['model'] ?? ''}${o['detay'] ?? ''}'
+        .trim()
+        .isEmpty) {
+      setState(() => err = 'Enter at least a brand, model or details.');
+      return;
+    }
+    if ('${o['pb'] ?? ''}'.isEmpty) o['pb'] = 'TL';
+    if (isNew || sheet != origSheet) o['ord'] = st.nextOrd(sheet);
+    setState(() {
+      saving = true;
+      err = null;
+    });
+    try {
+      if (newPhoto != null) {
+        final (img, th) = await uploadPhoto(st.uid, newPhoto!);
+        o['imgUrl'] = img;
+        o['thumbUrl'] = th;
+        o.remove('img');
+        o.remove('thumb');
+      } else if (removePhoto) {
+        for (final k in ['imgUrl', 'thumbUrl', 'img', 'thumb']) {
+          o.remove(k);
+        }
+      }
+    } catch (e) {
+      setState(() {
+        saving = false;
+        err =
+            'The picture could not be uploaded ($e). Check the connection and press Save again, '
+            'or remove the picture to save without it.';
+      });
+      return;
+    }
+    st.saveItem(o, id: widget.item?.id);
+    if (widget.wishId != null) st.deleteWish(widget.wishId!);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(isNew ? 'Model added' : 'Saved')));
+    Navigator.pop(context);
+  }
+
+  Future<void> sell(Store st) async {
+    final amt = TextEditingController();
+    var pb = 'TL';
+    var date = todayStr();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (d) => StatefulBuilder(
+        builder: (d, set) => AlertDialog(
+          title: const Text('Record a sale'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text(
+                'This model becomes "Sold" and a "Sale record" row with a negative amount is added to the same category, as in your Excel.',
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: amt,
+                autofocus: true,
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+                decoration: const InputDecoration(labelText: 'Sale price'),
+              ),
+              const SizedBox(height: 8),
+              SegmentedButton<String>(
+                segments: [
+                  for (final p in currencies)
+                    ButtonSegment(value: p, label: Text(p)),
+                ],
+                selected: {pb},
+                onSelectionChanged: (v) => set(() => pb = v.first),
+              ),
+              const SizedBox(height: 8),
+              OutlinedButton.icon(
+                icon: const Icon(Icons.event),
+                label: Text('Sale date ${fmtD(date)}'),
+                onPressed: () async {
+                  final p = await _pickDate(d, date);
+                  if (p != null) set(() => date = p);
+                },
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(d, false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(d, true),
+              child: const Text('Save sale'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (ok != true) return;
+    final a = parseAmt(amt.text);
+    if (a.err || a.v == null || a.v! <= 0) {
+      setState(() => err = 'Enter the sale price.');
+      return;
+    }
+    st.sellItem(widget.item!, read(), price: a.v!, pb: pb, date: date);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+        .showSnackBar(const SnackBar(content: Text('Sale saved')));
+    Navigator.pop(context);
+  }
+
+  Future<void> delete(Store st) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (d) => AlertDialog(
+        title: const Text('Delete this model?'),
+        content: const Text(
+          'It is removed from your inventory. This cannot be undone.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(d, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: PL.red),
+            onPressed: () => Navigator.pop(d, true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    st.deleteItem(widget.item!);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+        .showSnackBar(const SnackBar(content: Text('Deleted')));
+    Navigator.of(context).popUntil((r) => r.isFirst);
+  }
+
+  void duplicate(Store st) {
+    final o = read()
+      ..removeWhere(
+        (k, _) => const {
+          'img',
+          'thumb',
+          'imgUrl',
+          'thumbUrl',
+          'barcode',
+          'ord',
+        }.contains(k),
+      );
+    o['no'] = st.nextNo(sheet);
+    o['tarih'] = todayStr();
+    o['durum'] = 'Koleksiyon';
+    Navigator.of(context).pushReplacement(
+      MaterialPageRoute(
+        builder: (_) => StoreScope(
+          store: st,
+          child: EditorPage(prefill: o),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final st = StoreScope.of(context);
+    final t = Theme.of(context).textTheme;
+    final cur = read();
+    final cost = st.money.calc(Item('', cur));
+    final amt = parseAmt(c['tutar']!.text);
+    final url = removePhoto ? '' : '${x['imgUrl'] ?? x['thumbUrl'] ?? ''}';
+    final inHandNow = !isNew && inHand.contains(widget.item!.durum);
+
+    Widget field(String k, String label, {String? hint}) {
+      final opts = k == 'sku' ? <String>[] : _values(st, k);
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 10),
+        child: _SuggestField(
+          controller: c[k]!,
+          label: label,
+          hint: hint,
+          options: opts,
+          onChanged: () => setState(() {}),
+        ),
+      );
+    }
+
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(isNew ? 'NEW MODEL' : 'EDIT NO ${widget.item!.no}'),
+        actions: [
+          if (!isNew)
+            PopupMenuButton<String>(
+              onSelected: (v) {
+                if (v == 'dup') duplicate(st);
+                if (v == 'del') delete(st);
+              },
+              itemBuilder: (_) => const [
+                PopupMenuItem(value: 'dup', child: Text('Duplicate')),
+                PopupMenuItem(value: 'del', child: Text('Delete')),
+              ],
+            ),
+        ],
+      ),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 120),
+        children: [
+          // Picture
+          ClipRRect(
+            borderRadius: BorderRadius.circular(14),
+            child: Container(
+              height: 180,
+              color: PL.surface,
+              child: newPhoto != null
+                  ? Image.file(File(newPhoto!), fit: BoxFit.contain)
+                  : url.isNotEmpty
+                  ? CachedNetworkImage(imageUrl: url, fit: BoxFit.contain)
+                  : const Center(
+                      child: Icon(
+                        Icons.directions_car_outlined,
+                        size: 48,
+                        color: PL.muted,
+                      ),
+                    ),
+            ),
+          ),
+          const SizedBox(height: 6),
+          Wrap(
+            spacing: 8,
+            children: [
+              TextButton.icon(
+                onPressed: () => pickPhoto(ImageSource.camera),
+                icon: const Icon(Icons.photo_camera_outlined),
+                label: const Text('Take photo'),
+              ),
+              TextButton.icon(
+                onPressed: () => pickPhoto(ImageSource.gallery),
+                icon: const Icon(Icons.photo_library_outlined),
+                label: const Text('Gallery'),
+              ),
+              if (newPhoto != null || url.isNotEmpty)
+                TextButton.icon(
+                  onPressed: () => setState(() {
+                    newPhoto = null;
+                    removePhoto = true;
+                  }),
+                  icon: const Icon(Icons.delete_outline),
+                  label: const Text('Remove'),
+                ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(
+                flex: 3,
+                child: DropdownButtonFormField<int>(
+                  initialValue: st.cats.any((k) => k.id == sheet)
+                      ? sheet
+                      : null,
+                  decoration: const InputDecoration(labelText: 'Category'),
+                  isExpanded: true,
+                  items: [
+                    for (final k in st.cats)
+                      DropdownMenuItem(
+                        value: k.id,
+                        child: Text(k.label, overflow: TextOverflow.ellipsis),
+                      ),
+                  ],
+                  onChanged: (v) {
+                    if (v == null) return;
+                    setState(() {
+                      x['sheet'] = v;
+                      if (isNew || v != origSheet) {
+                        c['no']!.text = v == origSheet && !isNew
+                            ? origNo
+                            : '${st.nextNo(v)}';
+                      }
+                    });
+                  },
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: TextField(
+                  controller: c['no'],
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(labelText: 'No'),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          for (final f in _textFields)
+            field(
+              f[0],
+              f[1],
+              hint: f[0] == 'sku' ? 'leave empty if none' : null,
+            ),
+          field('detay', 'Details'),
+          TextField(
+            controller: c['tutar'],
+            keyboardType: TextInputType.text,
+            onChanged: (_) => setState(() {}),
+            decoration: InputDecoration(
+              labelText: 'Price',
+              hintText: 'e.g. 4500 or 27*0,71',
+              helperText: amt.err
+                  ? null
+                  : (amt.f != null ? '= ${nf(amt.v, 2)}' : null),
+              errorText: amt.err ? 'Invalid amount' : null,
+            ),
+          ),
+          const SizedBox(height: 10),
+          SegmentedButton<String>(
+            segments: [
+              for (final p in currencies)
+                ButtonSegment(value: p, label: Text(p)),
+            ],
+            selected: {currencies.contains(x['pb']) ? x['pb'] as String : 'TL'},
+            onSelectionChanged: (v) => setState(() => x['pb'] = v.first),
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  icon: const Icon(Icons.event),
+                  label: Text(
+                    '${x['tarih'] ?? ''}'.isEmpty
+                        ? 'Date'
+                        : fmtD('${x['tarih']}'),
+                  ),
+                  onPressed: () async {
+                    final p = await _pickDate(context, '${x['tarih'] ?? ''}');
+                    if (p != null) setState(() => x['tarih'] = p);
+                  },
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: DropdownButtonFormField<String>(
+                  initialValue: durumValues.contains(x['durum'])
+                      ? x['durum'] as String
+                      : null,
+                  decoration: const InputDecoration(labelText: 'Status'),
+                  isExpanded: true,
+                  items: [
+                    for (final d in durumValues)
+                      DropdownMenuItem(value: d, child: Text(statusLabel(d))),
+                  ],
+                  onChanged: (v) => setState(() => x['durum'] = v),
+                ),
+              ),
+            ],
+          ),
+          Padding(
+            padding: const EdgeInsets.only(top: 4, bottom: 10),
+            child: Text(
+              'For pre-orders, use the payment date.',
+              style: t.bodySmall?.copyWith(color: PL.muted),
+            ),
+          ),
+          TextField(
+            controller: c['note'],
+            maxLines: 2,
+            decoration: const InputDecoration(labelText: 'Note'),
+          ),
+          const SizedBox(height: 14),
+          Card(
+            margin: EdgeInsets.zero,
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: cost.usd == null
+                  ? const Text('Costs are shown once a date is entered.')
+                  : Column(
+                      children: [
+                        _kv('Cost (USD)', usd2(cost.usd)),
+                        _kv('Spent (TL)', tl(cost.harc)),
+                        _kv('Days held', nf(cost.gun)),
+                        _kv('Deposit interest', tl(cost.mev)),
+                        _kv('Today, USD based', tl(cost.bUsd)),
+                        _kv('Today, TL based', tl(cost.bTl)),
+                        _kv(
+                          'Min. asking price',
+                          cost.min == null ? '–' : tl(cost.min),
+                          hi: true,
+                        ),
+                      ],
+                    ),
+            ),
+          ),
+          if (err != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 12),
+              child: Text(
+                err!,
+                style: const TextStyle(color: Color(0xFFFF6B6B)),
+              ),
+            ),
+        ],
+      ),
+      bottomNavigationBar: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+          child: Row(
+            children: [
+              if (inHandNow) ...[
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: saving ? null : () => sell(st),
+                    icon: const Icon(Icons.sell_outlined),
+                    label: const Text('I sold it'),
+                  ),
+                ),
+                const SizedBox(width: 10),
+              ],
+              Expanded(
+                child: FilledButton.icon(
+                  onPressed: saving ? null : () => save(st),
+                  icon: saving
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.check),
+                  label: Text(
+                    saving
+                        ? (newPhoto != null ? 'Uploading picture…' : 'Saving…')
+                        : 'Save',
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _kv(String k, String v, {bool hi = false}) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 2),
+    child: Row(
+      children: [
+        Expanded(child: Text(k)),
+        Text(
+          v,
+          style: hi
+              ? const TextStyle(color: PL.yellow, fontWeight: FontWeight.w700)
+              : null,
+        ),
+      ],
+    ),
+  );
+}
+
+/// Distinct values already used for [field], most used first.
+List<String> _values(Store st, String field) {
+  final n = <String, int>{};
+  for (final it in st.items) {
+    final v = it.s(field);
+    if (v.isNotEmpty) n[v] = (n[v] ?? 0) + 1;
+  }
+  return n.keys.toList()..sort((a, b) => n[b]!.compareTo(n[a]!));
+}
+
+Future<String?> _pickDate(BuildContext context, String current) async {
+  final init = DateTime.tryParse(current) ?? DateTime.now();
+  final d = await showDatePicker(
+    context: context,
+    initialDate: init,
+    firstDate: DateTime(2000),
+    lastDate: DateTime.now().add(const Duration(days: 730)),
+  );
+  return d == null ? null : todayStr(d);
+}
+
+/// Text field that suggests values already used in the inventory.
+class _SuggestField extends StatefulWidget {
+  final TextEditingController controller;
+  final String label;
+  final String? hint;
+  final List<String> options;
+  final VoidCallback onChanged;
+  const _SuggestField({
+    required this.controller,
+    required this.label,
+    this.hint,
+    required this.options,
+    required this.onChanged,
+  });
+  @override
+  State<_SuggestField> createState() => _SuggestFieldState();
+}
+
+class _SuggestFieldState extends State<_SuggestField> {
+  final focus = FocusNode();
+  @override
+  void dispose() {
+    focus.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return RawAutocomplete<String>(
+      textEditingController: widget.controller,
+      focusNode: focus,
+      optionsBuilder: (v) {
+        final q = v.text.trim().toLowerCase();
+        if (widget.options.isEmpty) return const [];
+        final hits = widget.options.where((o) {
+          final l = o.toLowerCase();
+          return l != q &&
+              (q.isEmpty ||
+                  l.startsWith(q) ||
+                  l.contains(' $q') ||
+                  l.contains(q));
+        });
+        return hits.take(8);
+      },
+      onSelected: (_) => widget.onChanged(),
+      fieldViewBuilder: (context, ctl, fn, onSubmit) => TextField(
+        controller: ctl,
+        focusNode: fn,
+        textCapitalization: TextCapitalization.sentences,
+        onChanged: (_) => widget.onChanged(),
+        decoration: InputDecoration(
+          labelText: widget.label,
+          hintText: widget.hint,
+        ),
+      ),
+      optionsViewBuilder: (context, onSel, opts) => Align(
+        alignment: Alignment.topLeft,
+        child: Material(
+          elevation: 6,
+          color: PL.surface,
+          borderRadius: BorderRadius.circular(10),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight: 260,
+              maxWidth: MediaQuery.of(context).size.width - 32,
+            ),
+            child: ListView(
+              padding: EdgeInsets.zero,
+              shrinkWrap: true,
+              children: [
+                for (final o in opts)
+                  ListTile(dense: true, title: Text(o), onTap: () => onSel(o)),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

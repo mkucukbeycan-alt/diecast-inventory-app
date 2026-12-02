@@ -19,8 +19,14 @@ class Thumb extends StatelessWidget {
       width: size,
       height: size,
       alignment: Alignment.center,
-      decoration: BoxDecoration(color: cs.surfaceContainerHighest, borderRadius: BorderRadius.circular(8)),
-      child: Text(item.scaleShort, style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant)),
+      decoration: BoxDecoration(
+        color: cs.surfaceContainerHighest,
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Text(
+        item.scaleShort,
+        style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant),
+      ),
     );
     final url = item.thumbUrl.isNotEmpty ? item.thumbUrl : item.imgUrl;
     if (url.isEmpty) return placeholder;
@@ -95,56 +101,94 @@ class ItemRow extends StatelessWidget {
       fmtD(it.tarih),
     ].where((x) => x.isNotEmpty).join(' · ');
     return InkWell(
-      onTap: () => Navigator.of(context).push(MaterialPageRoute(
-        builder: (_) => StoreScope(
-          store: st,
-          child: ModelDetailPage(items: siblings ?? [it], initial: it),
+      onTap: () => Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => StoreScope(
+            store: st,
+            child: ModelDetailPage(items: siblings ?? [it], initial: it),
+          ),
         ),
-      )),
+      ),
       child: Container(
         decoration: BoxDecoration(
-          border: Border(left: BorderSide(color: PL.forCat(st.catPos(it.sheet)), width: 3)),
+          border: Border(
+            left: BorderSide(color: PL.forCat(st.catPos(it.sheet)), width: 3),
+          ),
         ),
         padding: const EdgeInsets.fromLTRB(9, 9, 12, 9),
-        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          SizedBox(
-            width: 34,
-            child: Padding(
-              padding: const EdgeInsets.only(top: 4),
-              child: Text(it.no.isEmpty ? '·' : it.no,
-                  style: t.labelSmall?.copyWith(color: Theme.of(context).colorScheme.outline)),
-            ),
-          ),
-          Thumb(it),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              if (showSheet)
-                Text(st.catLabel(it.sheet).toUpperCase(),
-                    style: t.labelSmall?.copyWith(color: PL.forCat(st.catPos(it.sheet)), letterSpacing: .6)),
-              Text(it.title.isNotEmpty ? it.title : (it.detay.isNotEmpty ? it.detay : '—'),
-                  style: t.titleSmall, maxLines: 2, overflow: TextOverflow.ellipsis),
-              if (d.isNotEmpty || showR)
-                Text.rich(
-                  TextSpan(children: [
-                    TextSpan(text: d),
-                    if (d.isNotEmpty && showR) const TextSpan(text: ' · '),
-                    if (showR) TextSpan(text: r, style: const TextStyle(fontWeight: FontWeight.w600)),
-                  ]),
-                  style: t.bodySmall,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SizedBox(
+              width: 34,
+              child: Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Text(
+                  it.no.isEmpty ? '·' : it.no,
+                  style: t.labelSmall?.copyWith(
+                    color: Theme.of(context).colorScheme.outline,
+                  ),
                 ),
-              if (meta.isNotEmpty)
-                Text(meta,
-                    style: t.bodySmall?.copyWith(color: Theme.of(context).colorScheme.outline),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis),
-            ]),
-          ),
-          const SizedBox(width: 8),
-          StatusChip(it.durum),
-        ]),
+              ),
+            ),
+            Thumb(it),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (showSheet)
+                    Text(
+                      st.catLabel(it.sheet).toUpperCase(),
+                      style: t.labelSmall?.copyWith(
+                        color: PL.forCat(st.catPos(it.sheet)),
+                        letterSpacing: .6,
+                      ),
+                    ),
+                  Text(
+                    it.title.isNotEmpty
+                        ? it.title
+                        : (it.detay.isNotEmpty ? it.detay : '—'),
+                    style: t.titleSmall,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  if (d.isNotEmpty || showR)
+                    Text.rich(
+                      TextSpan(
+                        children: [
+                          TextSpan(text: d),
+                          if (d.isNotEmpty && showR)
+                            const TextSpan(text: ' · '),
+                          if (showR)
+                            TextSpan(
+                              text: r,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                        ],
+                      ),
+                      style: t.bodySmall,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  if (meta.isNotEmpty)
+                    Text(
+                      meta,
+                      style: t.bodySmall?.copyWith(
+                        color: Theme.of(context).colorScheme.outline,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            StatusChip(it.durum),
+          ],
+        ),
       ),
     );
   }

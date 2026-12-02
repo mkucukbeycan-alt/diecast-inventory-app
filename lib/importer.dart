@@ -20,7 +20,13 @@ class ImportProgress {
 }
 
 class ImportSummary {
-  int items = 0, wish = 0, rates = 0, photos = 0, skippedPhotos = 0, missingPhotos = 0, failedPhotos = 0;
+  int items = 0,
+      wish = 0,
+      rates = 0,
+      photos = 0,
+      skippedPhotos = 0,
+      missingPhotos = 0,
+      failedPhotos = 0;
 }
 
 Archive openZip({String? path, Uint8List? bytes}) {
@@ -30,7 +36,7 @@ Archive openZip({String? path, Uint8List? bytes}) {
 
 Future<T> _retry<T>(Future<T> Function() f, {int tries = 4}) async {
   var wait = const Duration(seconds: 2);
-  for (var i = 1;; i++) {
+  for (var i = 1; ; i++) {
     try {
       return await f().timeout(const Duration(seconds: 90));
     } catch (e) {
@@ -47,16 +53,21 @@ Future<ImportSummary> importZip(
   void Function(ImportProgress) onProgress,
 ) async {
   final dataFile = zip.findFile('data.json');
-  if (dataFile == null) throw const FormatException('data.json is missing from the file.');
-  final data = jsonDecode(utf8.decode(dataFile.readBytes()!)) as Map<String, dynamic>;
+  if (dataFile == null)
+    throw const FormatException('data.json is missing from the file.');
+  final data =
+      jsonDecode(utf8.decode(dataFile.readBytes()!)) as Map<String, dynamic>;
   final items = (data['items'] as List).cast<Map<String, dynamic>>();
-  final wish = ((data['wish'] as List?) ?? const []).cast<Map<String, dynamic>>();
+  final wish = ((data['wish'] as List?) ?? const [])
+      .cast<Map<String, dynamic>>();
   final sum = ImportSummary();
 
   // Photos uploaded in earlier runs: assetId -> download URL.
   final photoRef = st.metaRef('photoUrls');
   final prev = (await _retry(() => photoRef.get())).data() ?? const {};
-  final urls = <String, String>{for (final e in prev.entries) e.key: '${e.value}'};
+  final urls = <String, String>{
+    for (final e in prev.entries) e.key: '${e.value}',
+  };
 
   Map<String, dynamic> withUrls(Map<String, dynamic> m) {
     final o = Map<String, dynamic>.from(m)..remove('id');
@@ -67,7 +78,11 @@ Future<ImportSummary> importZip(
   }
 
   // 1. Records first, in batches (Firestore allows 500 writes per batch).
-  Future<void> writeAll(CollectionReference<Map<String, dynamic>> col, List<Map<String, dynamic>> rows, String step) async {
+  Future<void> writeAll(
+    CollectionReference<Map<String, dynamic>> col,
+    List<Map<String, dynamic>> rows,
+    String step,
+  ) async {
     for (var i = 0; i < rows.length; i += 200) {
       onProgress(ImportProgress(step, i, rows.length));
       await _retry(() {
@@ -92,8 +107,10 @@ Future<ImportSummary> importZip(
   if (kur != null) {
     final rows = [
       for (final r in (kur['rows'] as List?) ?? const [])
-        if (r is List && r.length >= 3) {'d': '${r[0]}', 'u': r[1], 'e': r[2]}
-        else if (r is Map) Map<String, dynamic>.from(r)
+        if (r is List && r.length >= 3)
+          {'d': '${r[0]}', 'u': r[1], 'e': r[2]}
+        else if (r is Map)
+          Map<String, dynamic>.from(r),
     ];
     await _retry(() => st.metaRef('kur').set({'rows': rows}));
     sum.rates = rows.length;
@@ -101,19 +118,30 @@ Future<ImportSummary> importZip(
   // Settings are merged, so values only the phone has (the Gemini key) survive.
   final set = data['settings'];
   if (set is Map<String, dynamic>) {
-    await _retry(() => st.metaRef('settings').set(set, SetOptions(merge: true)));
+    await _retry(
+      () => st.metaRef('settings').set(set, SetOptions(merge: true)),
+    );
   }
   final cats = data['cats'];
-  if (cats is Map<String, dynamic>) await _retry(() => st.metaRef('cats').set(cats));
+  if (cats is Map<String, dynamic>)
+    await _retry(() => st.metaRef('cats').set(cats));
 
   // 2. Photos: each asset once (duplicate SKUs share pictures), skipping
   // those already uploaded. Records are updated every 20 photos, so the app
   // shows pictures as they arrive and a stop loses almost nothing.
-  final users = <String, List<(CollectionReference<Map<String, dynamic>>, String, String)>>{};
-  void use(CollectionReference<Map<String, dynamic>> col, Map<String, dynamic> r) {
+  final users =
+      <
+        String,
+        List<(CollectionReference<Map<String, dynamic>>, String, String)>
+      >{};
+  void use(
+    CollectionReference<Map<String, dynamic>> col,
+    Map<String, dynamic> r,
+  ) {
     for (final (k, f) in [('img', 'imgUrl'), ('thumb', 'thumbUrl')]) {
       final v = '${r[k] ?? ''}';
-      if (v.isNotEmpty) users.putIfAbsent(v, () => []).add((col, '${r['id']}', f));
+      if (v.isNotEmpty)
+        users.putIfAbsent(v, () => []).add((col, '${r['id']}', f));
     }
   }
 
@@ -137,7 +165,9 @@ Future<ImportSummary> importZip(
         b.set(col.doc(doc), {field: urls[id]}, SetOptions(merge: true));
       }
     }
-    b.set(photoRef, {for (final id in pending) id: urls[id]}, SetOptions(merge: true));
+    b.set(photoRef, {
+      for (final id in pending) id: urls[id],
+    }, SetOptions(merge: true));
     await _retry(() => b.commit());
     pending.clear();
   }
@@ -153,7 +183,9 @@ Future<ImportSummary> importZip(
     try {
       final bytes = f.readBytes()!;
       final ref = storage.child('$id.jpg');
-      await _retry(() => ref.putData(bytes, SettableMetadata(contentType: 'image/jpeg')));
+      await _retry(
+        () => ref.putData(bytes, SettableMetadata(contentType: 'image/jpeg')),
+      );
       urls[id] = await _retry(() => ref.getDownloadURL());
       pending.add(id);
       sum.photos++;
@@ -164,7 +196,9 @@ Future<ImportSummary> importZip(
   }
   await flush();
 
-  await st.root.set({'importedAt': FieldValue.serverTimestamp(), 'importVersion': data['version'] ?? 1},
-      SetOptions(merge: true));
+  await st.root.set({
+    'importedAt': FieldValue.serverTimestamp(),
+    'importVersion': data['version'] ?? 1,
+  }, SetOptions(merge: true));
   return sum;
 }

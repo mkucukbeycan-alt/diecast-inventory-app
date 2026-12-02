@@ -35,7 +35,8 @@ class Money {
   final List<Rate> rates; // sorted by date ascending
   final Settings settings;
   final String today;
-  Money(this.rates, this.settings, {String? today}) : today = today ?? todayStr();
+  Money(this.rates, this.settings, {String? today})
+    : today = today ?? todayStr();
 
   /// Latest rate on or before [d]; the first rate if [d] is earlier than all.
   Rate? rateAt(String d) {
@@ -65,10 +66,12 @@ class Money {
     o.usd = it.pb == 'TL'
         ? t / r.usd
         : it.pb == 'EUR'
-            ? t * r.eur / r.usd
-            : t;
+        ? t * r.eur / r.usd
+        : t;
     o.harc = o.usd! * r.usd;
-    final days = DateTime.parse(today).difference(DateTime.parse(it.tarih)).inDays;
+    final days = DateTime.parse(today)
+        .difference(DateTime.parse(it.tarih))
+        .inDays;
     o.gun = days;
     final base = o.harc! > 0 ? o.harc! : 0.0;
     o.mev = base * settings.faiz / 365 * days * (1 - settings.stopaj);

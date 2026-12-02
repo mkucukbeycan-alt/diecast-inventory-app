@@ -104,7 +104,8 @@ int compareFilterValues(Store st, String k, String a, String b) {
 
 int _natural(String a, String b) {
   final re = RegExp(r'(\d+)|(\D+)');
-  final ma = re.allMatches(a.toLowerCase()).toList(), mb = re.allMatches(b.toLowerCase()).toList();
+  final ma = re.allMatches(a.toLowerCase()).toList(),
+      mb = re.allMatches(b.toLowerCase()).toList();
   for (var i = 0; i < ma.length && i < mb.length; i++) {
     final x = ma[i].group(0)!, y = mb[i].group(0)!;
     final nx = int.tryParse(x), ny = int.tryParse(y);
@@ -161,7 +162,12 @@ List<Item> applyAll(
 
   final price = <String, double?>{};
   double? pr(Item x) => price.putIfAbsent(x.id, () => money.calc(x).usd);
-  String nm(Item x) => [x.marka, x.model, x.detay, x.renk].where((s) => s.isNotEmpty).join(' ').toLowerCase();
+  String nm(Item x) => [
+    x.marka,
+    x.model,
+    x.detay,
+    x.renk,
+  ].where((s) => s.isNotEmpty).join(' ').toLowerCase();
   int byOrd(Item a, Item b) {
     final c = st.catPos(a.sheet) - st.catPos(b.sheet);
     return c != 0 ? c : a.ord.compareTo(b.ord);
@@ -186,7 +192,9 @@ List<Item> applyAll(
       };
     case 'old':
       cmp = (a, b) {
-        final c = (a.tarih.isEmpty ? '9999' : a.tarih).compareTo(b.tarih.isEmpty ? '9999' : b.tarih);
+        final c = (a.tarih.isEmpty ? '9999' : a.tarih).compareTo(
+          b.tarih.isEmpty ? '9999' : b.tarih,
+        );
         return c != 0 ? c : a.ord.compareTo(b.ord);
       };
     case 'price':
@@ -205,8 +213,9 @@ List<Item> applyAll(
       };
     case 'maker':
       cmp = (a, b) {
-        var c = (a.uretici.isEmpty ? '~' : a.uretici.toLowerCase())
-            .compareTo(b.uretici.isEmpty ? '~' : b.uretici.toLowerCase());
+        var c = (a.uretici.isEmpty ? '~' : a.uretici.toLowerCase()).compareTo(
+          b.uretici.isEmpty ? '~' : b.uretici.toLowerCase(),
+        );
         if (c == 0) c = nm(a).compareTo(nm(b));
         return c != 0 ? c : byOrd(a, b);
       };

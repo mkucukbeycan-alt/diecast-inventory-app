@@ -24,10 +24,10 @@ Future<PhotoRead> readPhoto(String path) async {
   try {
     final text = await tr.processImage(input);
     final codes = await bs.processImage(input);
-    return PhotoRead(
-      text.text,
-      [for (final c in codes) if ((c.rawValue ?? '').isNotEmpty) c.rawValue!],
-    );
+    return PhotoRead(text.text, [
+      for (final c in codes)
+        if ((c.rawValue ?? '').isNotEmpty) c.rawValue!,
+    ]);
   } finally {
     await tr.close();
     await bs.close();
@@ -52,14 +52,36 @@ int lev(String a, String b) {
     final cur = List<int>.filled(b.length + 1, 0)..[0] = i;
     for (var j = 1; j <= b.length; j++) {
       final cost = a[i - 1] == b[j - 1] ? 0 : 1;
-      cur[j] = [prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + cost].reduce((x, y) => x < y ? x : y);
+      cur[j] = [
+        prev[j] + 1,
+        cur[j - 1] + 1,
+        prev[j - 1] + cost,
+      ].reduce((x, y) => x < y ? x : y);
     }
     prev = cur;
   }
   return prev[b.length];
 }
 
-const _stop = {'THE', 'AND', 'FOR', 'WITH', 'SCALE', 'MODEL', 'MODELS', 'DIECAST', 'CAR', 'CARS', 'LIMITED', 'EDITION', 'COLLECTION', 'MADE', 'CHINA', 'AGES', 'WARNING'};
+const _stop = {
+  'THE',
+  'AND',
+  'FOR',
+  'WITH',
+  'SCALE',
+  'MODEL',
+  'MODELS',
+  'DIECAST',
+  'CAR',
+  'CARS',
+  'LIMITED',
+  'EDITION',
+  'COLLECTION',
+  'MADE',
+  'CHINA',
+  'AGES',
+  'WARNING',
+};
 
 /// Local matching: barcode, SKU (exact or one character off), then words.
 List<Match> localMatches(List<Item> items, PhotoRead read) {
@@ -90,11 +112,19 @@ List<Match> localMatches(List<Item> items, PhotoRead read) {
       if (whole.contains(sku)) {
         score += 100;
         why.add('SKU');
-      } else if (tokens.any((t) => t.length >= 4 && (t.length - sku.length).abs() <= 1 && lev(t, sku) <= 1)) {
+      } else if (tokens.any(
+        (t) =>
+            t.length >= 4 &&
+            (t.length - sku.length).abs() <= 1 &&
+            lev(t, sku) <= 1,
+      )) {
         score += 70;
         why.add('SKU (close)');
       } else {
-        final digits = RegExp(r'\d{4,}').allMatches(sku).map((m) => m.group(0)!).toList();
+        final digits = RegExp(r'\d{4,}')
+            .allMatches(sku)
+            .map((m) => m.group(0)!)
+            .toList();
         if (digits.isNotEmpty && whole.contains(digits.last)) {
           score += 25;
           why.add('SKU number');
@@ -103,10 +133,18 @@ List<Match> localMatches(List<Item> items, PhotoRead read) {
     }
     var wordHits = 0;
     final seen = <String>{};
-    for (final f in [it.uretici, it.marka, it.model, it.seri, it.detay, it.renk]) {
+    for (final f in [
+      it.uretici,
+      it.marka,
+      it.model,
+      it.seri,
+      it.detay,
+      it.renk,
+    ]) {
       for (final w in f.toUpperCase().split(RegExp(r'[^A-Z0-9]+'))) {
         if (w.length < 3 || _stop.contains(w) || !seen.add(w)) continue;
-        if (tokens.contains(w) || (w.length >= 5 && whole.contains(w))) wordHits++;
+        if (tokens.contains(w) || (w.length >= 5 && whole.contains(w)))
+          wordHits++;
       }
     }
     if (wordHits > 0) {
@@ -138,7 +176,8 @@ class GeminiError implements Exception {
   String toString() => message;
 }
 
-String _hideKey(String s, String key) => key.isEmpty ? s : s.replaceAll(key, '…');
+String _hideKey(String s, String key) =>
+    key.isEmpty ? s : s.replaceAll(key, '…');
 
 class GeminiResult {
   final String seen;
@@ -156,50 +195,82 @@ Future<List<String>> _candidates(String key) async {
   final out = <String>[];
   try {
     final r = await http
-        .get(Uri.parse('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200'),
-            headers: {'x-goog-api-key': key})
+        .get(
+          Uri.parse(
+            'https://generativelanguage.googleapis.com/v1beta/models?pageSize=200',
+          ),
+          headers: {'x-goog-api-key': key},
+        )
         .timeout(const Duration(seconds: 20));
     if (r.statusCode == 200) {
-      final list = (jsonDecode(r.body)['models'] as List).cast<Map<String, dynamic>>();
-      final names = [
-        for (final m in list)
-          if ((m['supportedGenerationMethods'] as List? ?? const []).contains('generateContent'))
-            '${m['name']}'.replaceFirst('models/', '')
-      ].where((n) => n.contains('flash') && !RegExp(r'image|tts|live|audio|omni|8b').hasMatch(n)).toList();
-      double ver(String n) => double.tryParse(RegExp(r'gemini-(\d+(?:\.\d+)?)').firstMatch(n)?.group(1) ?? '0') ?? 0;
+      final list = (jsonDecode(r.body)['models'] as List)
+          .cast<Map<String, dynamic>>();
+      final names =
+          [
+                for (final m in list)
+                  if ((m['supportedGenerationMethods'] as List? ?? const [])
+                      .contains('generateContent'))
+                    '${m['name']}'.replaceFirst('models/', ''),
+              ]
+              .where(
+                (n) =>
+                    n.contains('flash') &&
+                    !RegExp(r'image|tts|live|audio|omni|8b').hasMatch(n),
+              )
+              .toList();
+      double ver(String n) =>
+          double.tryParse(
+            RegExp(r'gemini-(\d+(?:\.\d+)?)').firstMatch(n)?.group(1) ?? '0',
+          ) ??
+          0;
       bool lite(String n) => n.contains('lite');
       bool pre(String n) => RegExp(r'preview|exp').hasMatch(n);
       // Lite models first: they answer in seconds, while the bigger flash
       // models are often overloaded on the free tier or take minutes.
-      if (names.contains('gemini-flash-lite-latest')) out.add('gemini-flash-lite-latest');
-      final lites = names.where((n) => ver(n) > 0 && lite(n) && !pre(n)).toList()..sort((a, b) => ver(b).compareTo(ver(a)));
+      if (names.contains('gemini-flash-lite-latest'))
+        out.add('gemini-flash-lite-latest');
+      final lites =
+          names.where((n) => ver(n) > 0 && lite(n) && !pre(n)).toList()
+            ..sort((a, b) => ver(b).compareTo(ver(a)));
       out.addAll(lites.take(1));
       if (names.contains('gemini-flash-latest')) out.add('gemini-flash-latest');
-      final numbered = names.where((n) => ver(n) > 0 && !lite(n) && !pre(n)).toList()
-        ..sort((a, b) => ver(b).compareTo(ver(a)));
+      final numbered =
+          names.where((n) => ver(n) > 0 && !lite(n) && !pre(n)).toList()
+            ..sort((a, b) => ver(b).compareTo(ver(a)));
       out.addAll(numbered.take(2));
     }
   } catch (_) {}
-  if (out.isEmpty) return const ['gemini-flash-lite-latest', 'gemini-flash-latest']; // don't cache a failed lookup
+  if (out.isEmpty)
+    return const [
+      'gemini-flash-lite-latest',
+      'gemini-flash-latest',
+    ]; // don't cache a failed lookup
   return _models = out;
 }
 
-Future<GeminiResult> askGemini(String key, String imagePath, List<Item> items, Map<int, String> catLabels) async {
+Future<GeminiResult> askGemini(
+  String key,
+  String imagePath,
+  List<Item> items,
+  Map<int, String> catLabels,
+) async {
   final bytes = await File(imagePath).readAsBytes();
   final catalog = StringBuffer();
   for (final it in items) {
-    catalog.writeln([
-      it.id,
-      catLabels[it.sheet] ?? '',
-      it.uretici,
-      it.sku,
-      it.marka,
-      it.model,
-      it.detay,
-      it.renk,
-      it.scaleShort,
-      statusLabel(it.durum),
-    ].join(' | '));
+    catalog.writeln(
+      [
+        it.id,
+        catLabels[it.sheet] ?? '',
+        it.uretici,
+        it.sku,
+        it.marka,
+        it.model,
+        it.detay,
+        it.renk,
+        it.scaleShort,
+        statusLabel(it.durum),
+      ].join(' | '),
+    );
   }
   final prompt = '''
 You help a diecast model car collector check whether he already owns the model in the photo.
@@ -211,18 +282,31 @@ List at most 5 matches, best first. Same car in a different colour or livery is 
 
 INVENTORY
 $catalog''';
+  final text = await _generate(key, [
+    {
+      'inline_data': {'mime_type': 'image/jpeg', 'data': base64Encode(bytes)},
+    },
+    {'text': prompt},
+  ]);
+  final j = _json(text);
+  final ids = items.map((e) => e.id).toSet();
+  return GeminiResult('${j['seen'] ?? ''}', [
+    for (final m in (j['matches'] as List? ?? const []))
+      if (m is Map && ids.contains('${m['id']}'))
+        ('${m['id']}', '${m['why'] ?? ''}'),
+  ]);
+}
+
+/// Sends [parts] to the first Gemini model that answers; returns its text.
+Future<String> _generate(String key, List<Map<String, dynamic>> parts) async {
   final body = jsonEncode({
     'contents': [
-      {
-        'parts': [
-          {
-            'inline_data': {'mime_type': 'image/jpeg', 'data': base64Encode(bytes)}
-          },
-          {'text': prompt},
-        ]
-      }
+      {'parts': parts},
     ],
-    'generationConfig': {'responseMimeType': 'application/json', 'temperature': 0.1},
+    'generationConfig': {
+      'responseMimeType': 'application/json',
+      'temperature': 0.1,
+    },
   });
   http.Response? r;
   String lastErr = 'no model available';
@@ -232,14 +316,21 @@ $catalog''';
       try {
         r = await http
             .post(
-              Uri.parse('https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent'),
-              headers: {'Content-Type': 'application/json', 'x-goog-api-key': key},
+              Uri.parse(
+                'https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent',
+              ),
+              headers: {
+                'Content-Type': 'application/json',
+                'x-goog-api-key': key,
+              },
               body: body,
             )
             .timeout(const Duration(seconds: 45));
       } catch (e) {
         r = null;
-        if (e is SocketException || '$e'.contains('host lookup') || '$e'.contains('SocketException')) {
+        if (e is SocketException ||
+            '$e'.contains('host lookup') ||
+            '$e'.contains('SocketException')) {
           offline = true;
           await Future.delayed(const Duration(seconds: 2));
           continue;
@@ -267,23 +358,66 @@ $catalog''';
   }
   if (r == null || r.statusCode != 200) {
     if (offline) {
-      throw const GeminiError('Could not reach Google from this phone. Check Wi-Fi or mobile data, '
-          'or turn off a DNS / ad blocker (Private DNS) if you use one, then tap Ask Gemini again.');
+      throw const GeminiError(
+        'Could not reach Google from this phone. Check Wi-Fi or mobile data, '
+        'or turn off a DNS / ad blocker (Private DNS) if you use one, then tap Ask Gemini again.',
+      );
     }
-    throw GeminiError('Gemini is busy or unavailable right now (${_hideKey(lastErr, key)}). Try again in a minute.');
+    throw GeminiError(
+      'Gemini is busy or unavailable right now (${_hideKey(lastErr, key)}). Try again in a minute.',
+    );
   }
-  final text = (((jsonDecode(r.body)['candidates'] as List).first['content']['parts'] as List)
-          .map((p) => p['text'] ?? '')
-          .join())
-      .trim();
+  final text =
+      (((jsonDecode(r.body)['candidates'] as List).first['content']['parts']
+                  as List)
+              .map((p) => p['text'] ?? '')
+              .join())
+          .trim();
+  return text;
+}
+
+Map<String, dynamic> _json(String text) {
   final cleaned = text.replaceAll(RegExp(r'^```(json)?|```$'), '').trim();
-  final j = jsonDecode(cleaned) as Map<String, dynamic>;
-  final ids = items.map((e) => e.id).toSet();
-  return GeminiResult(
-    '${j['seen'] ?? ''}',
-    [
-      for (final m in (j['matches'] as List? ?? const []))
-        if (m is Map && ids.contains('${m['id']}')) ('${m['id']}', '${m['why'] ?? ''}')
-    ],
-  );
+  return jsonDecode(cleaned) as Map<String, dynamic>;
+}
+
+/// "Add from photo": reads the box or car and returns form values in the
+/// inventory's own style (field names as stored). [examples] gives the
+/// values already used for maker, scale, material and series.
+Future<Map<String, String>> geminiReadFields(
+  String key,
+  String imagePath,
+  Map<String, List<String>> examples,
+  List<String> categories,
+) async {
+  final bytes = await File(imagePath).readAsBytes();
+  final ex = StringBuffer();
+  examples.forEach((k, v) => ex.writeln('$k: ${v.take(40).join(' | ')}'));
+  final prompt =
+      '''
+Read this photo of a diecast model car (box, car, or both) for a collector's inventory.
+Return JSON only with these keys (empty string when not visible or unsure):
+{"uretici": maker of the model (e.g. Mini GT, Pop Race, Tarmac Works),
+ "sku": item code exactly as printed (e.g. MGT00512),
+ "marka": car brand or team,
+ "model": car model,
+ "detay": short description: livery, race and number, edition,
+ "renk": main colour in English,
+ "olcek": scale,
+ "malzeme": material,
+ "seri": series or type,
+ "kategori": one of: ${categories.join(' | ')}}
+Write values the same way as these existing values when they fit:
+$ex''';
+  final text = await _generate(key, [
+    {
+      'inline_data': {'mime_type': 'image/jpeg', 'data': base64Encode(bytes)},
+    },
+    {'text': prompt},
+  ]);
+  final j = _json(text);
+  return {
+    for (final e in j.entries)
+      if ('${e.value ?? ''}'.trim().isNotEmpty) e.key: '${e.value}'.trim(),
+  };
 }

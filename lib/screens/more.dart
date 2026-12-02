@@ -1,4 +1,4 @@
-// More: exchange rates (read-only in phase 1), import, account, version.
+// More: exchange rates and settings, wish list, import, Gemini key, account.
 import 'package:file_picker/file_picker.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:material_ui/material_ui.dart';
@@ -9,6 +9,8 @@ import '../format.dart';
 import '../importer.dart';
 import '../theme.dart';
 import '../store.dart';
+import 'rates.dart';
+import 'wish.dart';
 
 class MorePage extends StatefulWidget {
   const MorePage({super.key});
@@ -34,22 +36,35 @@ class _MorePageState extends State<MorePage> {
         context: context,
         builder: (c) => AlertDialog(
           title: const Text('Import again?'),
-          content: Text('You already have ${st.items.length} models. Importing again updates models with the same id, '
-              'keeps any others, and skips photos that are already uploaded.'),
+          content: Text(
+            'You already have ${st.items.length} models. Importing again updates models with the same id, '
+            'keeps any others, and skips photos that are already uploaded.',
+          ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
-            FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Import')),
+            TextButton(
+              onPressed: () => Navigator.pop(c, false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(c, true),
+              child: const Text('Import'),
+            ),
           ],
         ),
       );
       if (ok != true) return;
     }
-    final f = await FilePicker.pickFile(type: FileType.custom, allowedExtensions: const ['zip']);
+    final f = await FilePicker.pickFile(
+      type: FileType.custom,
+      allowedExtensions: const ['zip'],
+    );
     if (f == null) return;
     setState(() => progress = const ImportProgress('Reading file', 0, 1));
     WakelockPlus.enable().catchError((_) {});
     try {
-      final zip = f.path != null ? openZip(path: f.path) : openZip(bytes: await f.xFile.readAsBytes());
+      final zip = f.path != null
+          ? openZip(path: f.path)
+          : openZip(bytes: await f.xFile.readAsBytes());
       final s = await importZip(st, zip, (p) {
         if (mounted) setState(() => progress = p);
       });
@@ -58,11 +73,18 @@ class _MorePageState extends State<MorePage> {
         context: context,
         builder: (c) => AlertDialog(
           title: const Text('Import finished'),
-          content: Text('${s.items} models, ${s.wish} wish-list entries, ${s.rates} exchange rates.\n'
-              '${s.photos} photos uploaded${s.skippedPhotos > 0 ? ', ${s.skippedPhotos} were already there' : ''}.'
-              '${s.missingPhotos > 0 ? '\n${s.missingPhotos} photos were not in the file.' : ''}'
-              '${s.failedPhotos > 0 ? '\n${s.failedPhotos} photos failed. Run Import data again with the same file to retry them.' : ''}'),
-          actions: [FilledButton(onPressed: () => Navigator.pop(c), child: const Text('OK'))],
+          content: Text(
+            '${s.items} models, ${s.wish} wish-list entries, ${s.rates} exchange rates.\n'
+            '${s.photos} photos uploaded${s.skippedPhotos > 0 ? ', ${s.skippedPhotos} were already there' : ''}.'
+            '${s.missingPhotos > 0 ? '\n${s.missingPhotos} photos were not in the file.' : ''}'
+            '${s.failedPhotos > 0 ? '\n${s.failedPhotos} photos failed. Run Import data again with the same file to retry them.' : ''}',
+          ),
+          actions: [
+            FilledButton(
+              onPressed: () => Navigator.pop(c),
+              child: const Text('OK'),
+            ),
+          ],
         ),
       );
     } catch (e) {
@@ -71,9 +93,16 @@ class _MorePageState extends State<MorePage> {
         context: context,
         builder: (c) => AlertDialog(
           title: const Text('Import stopped'),
-          content: Text('$e\n\nWhat was saved so far is kept. Run Import data again with the same file '
-              'and it continues where it stopped.'),
-          actions: [FilledButton(onPressed: () => Navigator.pop(c), child: const Text('OK'))],
+          content: Text(
+            '$e\n\nWhat was saved so far is kept. Run Import data again with the same file '
+            'and it continues where it stopped.',
+          ),
+          actions: [
+            FilledButton(
+              onPressed: () => Navigator.pop(c),
+              child: const Text('OK'),
+            ),
+          ],
         ),
       );
     } finally {
@@ -88,15 +117,31 @@ class _MorePageState extends State<MorePage> {
       context: context,
       builder: (d) => AlertDialog(
         title: const Text('Gemini key'),
-        content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-          const Text('Create a free key at aistudio.google.com/apikey and paste it here. '
-              'It is stored only in your own Firebase data.'),
-          const SizedBox(height: 12),
-          TextField(controller: c, decoration: const InputDecoration(hintText: 'Paste key'), autocorrect: false),
-        ]),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Create a free key at aistudio.google.com/apikey and paste it here. '
+              'It is stored only in your own Firebase data.',
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: c,
+              decoration: const InputDecoration(hintText: 'Paste key'),
+              autocorrect: false,
+            ),
+          ],
+        ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(d), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(d, c.text), child: const Text('Save')),
+          TextButton(
+            onPressed: () => Navigator.pop(d),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(d, c.text),
+            child: const Text('Save'),
+          ),
         ],
       ),
     );
@@ -108,81 +153,153 @@ class _MorePageState extends State<MorePage> {
     final st = StoreScope.of(context);
     final t = Theme.of(context).textTheme;
     final user = FirebaseAuth.instance.currentUser;
-    final rates = st.rates.reversed.take(15).toList();
+    final rates = st.rates.reversed.take(5).toList();
     return SafeArea(
-      child: ListView(padding: const EdgeInsets.all(12), children: [
-        Text('MORE', style: PL.heading(26)),
-        const SizedBox(height: 8),
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(12),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('Latest rates', style: t.titleMedium),
-              Text('TCMB efektif alış. Adding and importing rates comes in the next version.',
-                  style: t.bodySmall),
-              const SizedBox(height: 6),
-              if (rates.isEmpty) const Text('No rates yet.'),
-              for (final r in rates)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 2),
-                  child: Row(children: [
-                    Expanded(child: Text(fmtD(r.date))),
-                    SizedBox(width: 90, child: Text('\$ ${nf(r.usd, 4)}', textAlign: TextAlign.right)),
-                    SizedBox(width: 90, child: Text('€ ${nf(r.eur, 4)}', textAlign: TextAlign.right)),
-                  ]),
-                ),
-              const SizedBox(height: 6),
-              Text(
-                  'Interest ${(st.settings.faiz * 100).toStringAsFixed(0)}% · stopaj ${(st.settings.stopaj * 100).toStringAsFixed(0)}%',
-                  style: t.bodySmall),
-            ]),
-          ),
-        ),
-        Card(
-          child: ListTile(
-            leading: const Icon(Icons.upload_file),
-            title: const Text('Import data'),
-            subtitle: progress == null
-                ? const Text('Load the export file from the web app (.zip). Keep the app open; if it stops, run it again and it continues.')
-                : Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text('${progress!.step} ${progress!.total > 1 ? '${progress!.done}/${progress!.total}' : ''}'),
-                    const SizedBox(height: 4),
-                    LinearProgressIndicator(value: progress!.total > 0 ? progress!.done / progress!.total : null),
-                  ]),
-            onTap: progress == null ? () => _import(st) : null,
-          ),
-        ),
-        Card(
-          child: ListTile(
-            leading: const Icon(Icons.auto_awesome, color: PL.yellow),
-            title: const Text('Gemini key'),
-            subtitle: Text(st.geminiKey.isEmpty
-                ? 'Not set. Needed for loose cars in "Do I have it?"'
-                : 'Set (…${st.geminiKey.substring(st.geminiKey.length > 4 ? st.geminiKey.length - 4 : 0)}). Tap to change.'),
-            onTap: () => _editKey(st),
-          ),
-        ),
-        Card(
-          child: ListTile(
-            leading: const Icon(Icons.account_circle_outlined),
-            title: Text(user?.email ?? 'Signed in'),
-            subtitle: const Text('Sign out'),
-            onTap: () => FirebaseAuth.instance.signOut(),
-          ),
-        ),
-        if (st.error != null)
+      child: ListView(
+        padding: const EdgeInsets.all(12),
+        children: [
+          Text('MORE', style: PL.heading(26)),
+          const SizedBox(height: 8),
           Card(
-            child: ListTile(
-              leading: const Icon(Icons.error_outline),
-              title: const Text('Sync problem'),
-              subtitle: Text('${st.error}'),
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Latest rates', style: t.titleMedium),
+                  Text(
+                    'TCMB efektif alış.',
+                    style: t.bodySmall,
+                  ),
+                  const SizedBox(height: 6),
+                  if (rates.isEmpty) const Text('No rates yet.'),
+                  for (final r in rates)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 2),
+                      child: Row(
+                        children: [
+                          Expanded(child: Text(fmtD(r.date))),
+                          SizedBox(
+                            width: 90,
+                            child: Text(
+                              '\$ ${nf(r.usd, 4)}',
+                              textAlign: TextAlign.right,
+                            ),
+                          ),
+                          SizedBox(
+                            width: 90,
+                            child: Text(
+                              '€ ${nf(r.eur, 4)}',
+                              textAlign: TextAlign.right,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  const SizedBox(height: 6),
+                  Text(
+                    'Interest ${(st.settings.faiz * 100).toStringAsFixed(0)}% · stopaj ${(st.settings.stopaj * 100).toStringAsFixed(0)}%',
+                    style: t.bodySmall,
+                  ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 4,
+                    children: [
+                      FilledButton.tonalIcon(
+                        onPressed: () => RateActions.import(context, st),
+                        icon: const Icon(Icons.file_download_outlined),
+                        label: const Text('Import rates'),
+                      ),
+                      OutlinedButton.icon(
+                        onPressed: () => RateActions.add(context, st),
+                        icon: const Icon(Icons.add),
+                        label: const Text('Add rate'),
+                      ),
+                      OutlinedButton.icon(
+                        onPressed: () => RateActions.settings(context, st),
+                        icon: const Icon(Icons.tune),
+                        label: const Text('Interest & stopaj'),
+                      ),
+                      TextButton(
+                        onPressed: st.rates.isEmpty
+                            ? null
+                            : () => RateActions.deleteLast(context, st),
+                        child: const Text('Delete latest'),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
             ),
           ),
-        Padding(
-          padding: const EdgeInsets.all(12),
-          child: Text('Version $version', style: t.bodySmall),
-        ),
-      ]),
+          Card(
+            child: ListTile(
+              leading: const Icon(Icons.favorite_border, color: PL.red),
+              title: const Text('Wish list'),
+              subtitle: Text('${st.wish.length} models'),
+              onTap: () => WishPage.open(context),
+            ),
+          ),
+          Card(
+            child: ListTile(
+              leading: const Icon(Icons.upload_file),
+              title: const Text('Import data'),
+              subtitle: progress == null
+                  ? const Text(
+                      'Load the export file from the web app (.zip). Keep the app open; if it stops, run it again and it continues.',
+                    )
+                  : Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          '${progress!.step} ${progress!.total > 1 ? '${progress!.done}/${progress!.total}' : ''}',
+                        ),
+                        const SizedBox(height: 4),
+                        LinearProgressIndicator(
+                          value: progress!.total > 0
+                              ? progress!.done / progress!.total
+                              : null,
+                        ),
+                      ],
+                    ),
+              onTap: progress == null ? () => _import(st) : null,
+            ),
+          ),
+          Card(
+            child: ListTile(
+              leading: const Icon(Icons.auto_awesome, color: PL.yellow),
+              title: const Text('Gemini key'),
+              subtitle: Text(
+                st.geminiKey.isEmpty
+                    ? 'Not set. Needed for loose cars in "Do I have it?"'
+                    : 'Set (…${st.geminiKey.substring(st.geminiKey.length > 4 ? st.geminiKey.length - 4 : 0)}). Tap to change.',
+              ),
+              onTap: () => _editKey(st),
+            ),
+          ),
+          Card(
+            child: ListTile(
+              leading: const Icon(Icons.account_circle_outlined),
+              title: Text(user?.email ?? 'Signed in'),
+              subtitle: const Text('Sign out'),
+              onTap: () => FirebaseAuth.instance.signOut(),
+            ),
+          ),
+          if (st.error != null)
+            Card(
+              child: ListTile(
+                leading: const Icon(Icons.error_outline),
+                title: const Text('Sync problem'),
+                subtitle: Text('${st.error}'),
+              ),
+            ),
+          Padding(
+            padding: const EdgeInsets.all(12),
+            child: Text('Version $version', style: t.bodySmall),
+          ),
+        ],
+      ),
     );
   }
 }

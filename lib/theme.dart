@@ -21,17 +21,33 @@ class PL {
 
   /// One colour per category, in category order; repeats after six.
   static const catColors = [blue, purple, yellow, red, green, orange];
-  static Color forCat(int pos) => catColors[(pos < 0 ? 0 : pos) % catColors.length];
+  static Color forCat(int pos) =>
+      catColors[(pos < 0 ? 0 : pos) % catColors.length];
 
   /// Bars for other breakdowns cycle through the same palette.
-  static Color series(int i) => [red, yellow, blue, green, purple, orange][i % 6];
+  static Color series(int i) =>
+      [red, yellow, blue, green, purple, orange][i % 6];
 
   /// Bold italic condensed display type for numbers and headings.
-  static TextStyle display(double size, {Color color = text, FontWeight weight = FontWeight.w800}) =>
-      GoogleFonts.barlowCondensed(fontSize: size, fontStyle: FontStyle.italic, fontWeight: weight, color: color, height: 1);
+  static TextStyle display(
+    double size, {
+    Color color = text,
+    FontWeight weight = FontWeight.w800,
+  }) => GoogleFonts.barlowCondensed(
+    fontSize: size,
+    fontStyle: FontStyle.italic,
+    fontWeight: weight,
+    color: color,
+    height: 1,
+  );
 
-  static TextStyle heading([double size = 20]) =>
-      GoogleFonts.barlowCondensed(fontSize: size, fontStyle: FontStyle.italic, fontWeight: FontWeight.w600, color: text, letterSpacing: .5);
+  static TextStyle heading([double size = 20]) => GoogleFonts.barlowCondensed(
+    fontSize: size,
+    fontStyle: FontStyle.italic,
+    fontWeight: FontWeight.w600,
+    color: text,
+    letterSpacing: .5,
+  );
 
   static ThemeData theme() {
     final base = ThemeData(
@@ -58,7 +74,8 @@ class PL {
       scaffoldBackgroundColor: bg,
     );
     return base.copyWith(
-      textTheme: GoogleFonts.interTextTheme(base.textTheme).apply(bodyColor: text, displayColor: text),
+      textTheme: GoogleFonts.interTextTheme(base.textTheme)
+          .apply(bodyColor: text, displayColor: text),
       cardTheme: const CardThemeData(
         color: surface,
         elevation: 0,
@@ -85,15 +102,27 @@ class PL {
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: surface,
-        border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: const BorderSide(color: border)),
-        enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: const BorderSide(color: border)),
-        focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: const BorderSide(color: red)),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14),
+          borderSide: const BorderSide(color: border),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14),
+          borderSide: const BorderSide(color: border),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14),
+          borderSide: const BorderSide(color: red),
+        ),
         hintStyle: const TextStyle(color: muted),
       ),
       dividerTheme: const DividerThemeData(color: border, space: 1),
       bottomSheetTheme: const BottomSheetThemeData(backgroundColor: surface2),
       dialogTheme: const DialogThemeData(backgroundColor: surface),
-      progressIndicatorTheme: const ProgressIndicatorThemeData(color: red, linearTrackColor: border),
+      progressIndicatorTheme: const ProgressIndicatorThemeData(
+        color: red,
+        linearTrackColor: border,
+      ),
     );
   }
 }
@@ -104,10 +133,10 @@ class CheckeredStrip extends StatelessWidget {
   const CheckeredStrip({super.key, this.cell = 10});
   @override
   Widget build(BuildContext context) => SizedBox(
-        height: cell * 2,
-        width: double.infinity,
-        child: CustomPaint(painter: _CheckerPainter(cell)),
-      );
+    height: cell * 2,
+    width: double.infinity,
+    child: CustomPaint(painter: _CheckerPainter(cell)),
+  );
 }
 
 class _CheckerPainter extends CustomPainter {
@@ -118,7 +147,11 @@ class _CheckerPainter extends CustomPainter {
     final light = Paint()..color = PL.text.withValues(alpha: .9);
     for (var row = 0; row < 2; row++) {
       for (var i = 0; i * cell < size.width; i++) {
-        if ((i + row).isEven) canvas.drawRect(Rect.fromLTWH(i * cell, row * cell, cell, cell), light);
+        if ((i + row).isEven)
+          canvas.drawRect(
+            Rect.fromLTWH(i * cell, row * cell, cell, cell),
+            light,
+          );
       }
     }
   }
@@ -132,13 +165,18 @@ class CarArt extends StatelessWidget {
   final double width;
   final Color color;
   final Color wheelFill;
-  const CarArt({super.key, this.width = 230, this.color = PL.yellow, this.wheelFill = PL.bg});
+  const CarArt({
+    super.key,
+    this.width = 230,
+    this.color = PL.yellow,
+    this.wheelFill = PL.bg,
+  });
   @override
   Widget build(BuildContext context) => SizedBox(
-        width: width,
-        height: width * 90 / 300,
-        child: CustomPaint(painter: _CarPainter(color, wheelFill)),
-      );
+    width: width,
+    height: width * 90 / 300,
+    child: CustomPaint(painter: _CarPainter(color, wheelFill)),
+  );
 }
 
 class _CarPainter extends CustomPainter {
@@ -193,17 +231,24 @@ class HeroBand extends StatelessWidget {
   const HeroBand({super.key, required this.child, this.height = 150});
   @override
   Widget build(BuildContext context) => Container(
-        height: height,
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(18),
-          gradient: const LinearGradient(
-            begin: Alignment(-1, -.6),
-            end: Alignment(1, .6),
-            colors: [PL.red, PL.red, PL.redDark, PL.redDark, PL.surface, PL.surface],
-            stops: [0, .58, .58, .62, .62, 1],
-          ),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: child,
-      );
+    height: height,
+    decoration: BoxDecoration(
+      borderRadius: BorderRadius.circular(18),
+      gradient: const LinearGradient(
+        begin: Alignment(-1, -.6),
+        end: Alignment(1, .6),
+        colors: [
+          PL.red,
+          PL.red,
+          PL.redDark,
+          PL.redDark,
+          PL.surface,
+          PL.surface,
+        ],
+        stops: [0, .58, .58, .62, .62, 1],
+      ),
+    ),
+    clipBehavior: Clip.antiAlias,
+    child: child,
+  );
 }
