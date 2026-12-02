@@ -148,8 +148,8 @@ class GeminiResult {
 
 List<String>? _models;
 
-/// Flash models this key can use, best first: Google's "flash-latest" alias,
-/// then the newest numbered ones, then lite ones as a last resort. Busy or
+/// Flash models this key can use, fastest first: lite ones, then the bigger
+/// flash models as a fallback. Busy or
 /// retired models are skipped, so the app keeps working as names change.
 Future<List<String>> _candidates(String key) async {
   if (_models != null) return _models!;
@@ -169,16 +169,18 @@ Future<List<String>> _candidates(String key) async {
       double ver(String n) => double.tryParse(RegExp(r'gemini-(\d+(?:\.\d+)?)').firstMatch(n)?.group(1) ?? '0') ?? 0;
       bool lite(String n) => n.contains('lite');
       bool pre(String n) => RegExp(r'preview|exp').hasMatch(n);
-      if (names.contains('gemini-flash-latest')) out.add('gemini-flash-latest');
-      final numbered = names.where((n) => ver(n) > 0 && !lite(n) && !pre(n)).toList()
-        ..sort((a, b) => ver(b).compareTo(ver(a)));
-      out.addAll(numbered.take(3));
+      // Lite models first: they answer in seconds, while the bigger flash
+      // models are often overloaded on the free tier or take minutes.
       if (names.contains('gemini-flash-lite-latest')) out.add('gemini-flash-lite-latest');
       final lites = names.where((n) => ver(n) > 0 && lite(n) && !pre(n)).toList()..sort((a, b) => ver(b).compareTo(ver(a)));
       out.addAll(lites.take(1));
+      if (names.contains('gemini-flash-latest')) out.add('gemini-flash-latest');
+      final numbered = names.where((n) => ver(n) > 0 && !lite(n) && !pre(n)).toList()
+        ..sort((a, b) => ver(b).compareTo(ver(a)));
+      out.addAll(numbered.take(2));
     }
   } catch (_) {}
-  if (out.isEmpty) return const ['gemini-flash-latest']; // don't cache a failed lookup
+  if (out.isEmpty) return const ['gemini-flash-lite-latest', 'gemini-flash-latest']; // don't cache a failed lookup
   return _models = out;
 }
 
@@ -234,7 +236,7 @@ $catalog''';
               headers: {'Content-Type': 'application/json', 'x-goog-api-key': key},
               body: body,
             )
-            .timeout(const Duration(seconds: 90));
+            .timeout(const Duration(seconds: 45));
       } catch (e) {
         r = null;
         if (e is SocketException || '$e'.contains('host lookup') || '$e'.contains('SocketException')) {
@@ -242,7 +244,8 @@ $catalog''';
           await Future.delayed(const Duration(seconds: 2));
           continue;
         }
-        lastErr = e is TimeoutException ? 'no answer in 90 seconds' : '$e';
+        lastErr = e is TimeoutException ? 'no answer in 45 seconds' : '$e';
+        if (e is TimeoutException) break; // too slow: next model
         continue;
       }
       offline = false;
