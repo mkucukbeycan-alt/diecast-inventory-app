@@ -98,10 +98,13 @@ Future<ImportSummary> importZip(
     await _retry(() => st.metaRef('kur').set({'rows': rows}));
     sum.rates = rows.length;
   }
-  for (final k in ['settings', 'cats']) {
-    final v = data[k];
-    if (v is Map<String, dynamic>) await _retry(() => st.metaRef(k).set(v));
+  // Settings are merged, so values only the phone has (the Gemini key) survive.
+  final set = data['settings'];
+  if (set is Map<String, dynamic>) {
+    await _retry(() => st.metaRef('settings').set(set, SetOptions(merge: true)));
   }
+  final cats = data['cats'];
+  if (cats is Map<String, dynamic>) await _retry(() => st.metaRef('cats').set(cats));
 
   // 2. Photos: each asset once (duplicate SKUs share pictures), skipping
   // those already uploaded. Records are updated every 20 photos, so the app

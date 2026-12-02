@@ -1,10 +1,10 @@
 import 'package:intl/intl.dart';
 
-final _n0 = NumberFormat('#,##0', 'en_US');
-final _n2 = NumberFormat('#,##0.00', 'en_US');
+final _fmts = <int, NumberFormat>{};
 
-String nf(num? v, [int d = 0]) =>
-    v == null || !v.isFinite ? '–' : (d == 2 ? _n2.format(v) : _n0.format(v));
+String nf(num? v, [int d = 0]) => v == null || !v.isFinite
+    ? '–'
+    : _fmts.putIfAbsent(d, () => NumberFormat('#,##0${d > 0 ? '.${'0' * d}' : ''}', 'en_US')).format(v);
 String tl(num? v) => '${nf(v)} ₺';
 String usd(num? v) => '\$${nf(v)}';
 String usd2(num? v) => '\$${nf(v, 2)}';
