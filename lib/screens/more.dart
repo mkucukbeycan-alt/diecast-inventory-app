@@ -3,6 +3,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:package_info_plus/package_info_plus.dart';
+import 'package:wakelock_plus/wakelock_plus.dart';
 
 import '../format.dart';
 import '../importer.dart';
@@ -32,8 +33,8 @@ class _MorePageState extends State<MorePage> {
         context: context,
         builder: (c) => AlertDialog(
           title: const Text('Import again?'),
-          content: Text('You already have ${st.items.length} models. Importing replaces models with the same id '
-              'and keeps any others.'),
+          content: Text('You already have ${st.items.length} models. Importing again updates models with the same id, '
+              'keeps any others, and skips photos that are already uploaded.'),
           actions: [
             TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
             FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Import')),
@@ -45,6 +46,7 @@ class _MorePageState extends State<MorePage> {
     final f = await FilePicker.pickFile(type: FileType.custom, allowedExtensions: const ['zip']);
     if (f == null) return;
     setState(() => progress = const ImportProgress('Reading file', 0, 1));
+    WakelockPlus.enable().catchError((_) {});
     try {
       final zip = f.path != null ? openZip(path: f.path) : openZip(bytes: await f.xFile.readAsBytes());
       final s = await importZip(st, zip, (p) {
@@ -55,15 +57,26 @@ class _MorePageState extends State<MorePage> {
         context: context,
         builder: (c) => AlertDialog(
           title: const Text('Import finished'),
-          content: Text('${s.items} models, ${s.wish} wish-list entries, ${s.rates} exchange rates, '
-              '${s.photos} photos.${s.missingPhotos > 0 ? '\n${s.missingPhotos} photos were not in the file.' : ''}'),
+          content: Text('${s.items} models, ${s.wish} wish-list entries, ${s.rates} exchange rates.\n'
+              '${s.photos} photos uploaded${s.skippedPhotos > 0 ? ', ${s.skippedPhotos} were already there' : ''}.'
+              '${s.missingPhotos > 0 ? '\n${s.missingPhotos} photos were not in the file.' : ''}'
+              '${s.failedPhotos > 0 ? '\n${s.failedPhotos} photos failed. Run Import data again with the same file to retry them.' : ''}'),
           actions: [FilledButton(onPressed: () => Navigator.pop(c), child: const Text('OK'))],
         ),
       );
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Import failed: $e')));
+      await showDialog(
+        context: context,
+        builder: (c) => AlertDialog(
+          title: const Text('Import stopped'),
+          content: Text('$e\n\nWhat was saved so far is kept. Run Import data again with the same file '
+              'and it continues where it stopped.'),
+          actions: [FilledButton(onPressed: () => Navigator.pop(c), child: const Text('OK'))],
+        ),
+      );
     } finally {
+      WakelockPlus.disable().catchError((_) {});
       if (mounted) setState(() => progress = null);
     }
   }
@@ -108,7 +121,7 @@ class _MorePageState extends State<MorePage> {
             leading: const Icon(Icons.upload_file),
             title: const Text('Import data'),
             subtitle: progress == null
-                ? const Text('Load the export file from the web app (.zip)')
+                ? const Text('Load the export file from the web app (.zip). Keep the app open; if it stops, run it again and it continues.')
                 : Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Text('${progress!.step} ${progress!.total > 1 ? '${progress!.done}/${progress!.total}' : ''}'),
                     const SizedBox(height: 4),

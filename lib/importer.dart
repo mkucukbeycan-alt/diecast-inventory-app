@@ -1,11 +1,13 @@
-// One-time import of the web app's data: a .zip with data.json and
-// images/<assetId>.jpg. Photos go to Firebase Storage; records to Firestore.
+// Import of the web app's data: a .zip with data.json and
+// images/<assetId>.jpg. Records are saved first so the app is usable at once;
+// photos then upload one by one with retries. The import can be run again at
+// any time: photos already uploaded are skipped, so it resumes where it stopped.
 import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
 import 'package:archive/archive_io.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:cloud_firestore/cloud_firestore.dart' hide Settings;
 import 'package:firebase_storage/firebase_storage.dart';
 
 import 'store.dart';
@@ -18,12 +20,25 @@ class ImportProgress {
 }
 
 class ImportSummary {
-  int items = 0, wish = 0, rates = 0, photos = 0, missingPhotos = 0;
+  int items = 0, wish = 0, rates = 0, photos = 0, skippedPhotos = 0, missingPhotos = 0, failedPhotos = 0;
 }
 
 Archive openZip({String? path, Uint8List? bytes}) {
   if (path != null) return ZipDecoder().decodeStream(InputFileStream(path));
   return ZipDecoder().decodeBytes(bytes!);
+}
+
+Future<T> _retry<T>(Future<T> Function() f, {int tries = 4}) async {
+  var wait = const Duration(seconds: 2);
+  for (var i = 1;; i++) {
+    try {
+      return await f().timeout(const Duration(seconds: 90));
+    } catch (e) {
+      if (i >= tries) rethrow;
+      await Future.delayed(wait);
+      wait *= 2;
+    }
+  }
 }
 
 Future<ImportSummary> importZip(
@@ -38,29 +53,10 @@ Future<ImportSummary> importZip(
   final wish = ((data['wish'] as List?) ?? const []).cast<Map<String, dynamic>>();
   final sum = ImportSummary();
 
-  // 1. Photos: upload each asset once (duplicate SKUs share pictures).
-  final ids = <String>{};
-  for (final it in [...items, ...wish]) {
-    for (final k in ['img', 'thumb']) {
-      final v = '${it[k] ?? ''}';
-      if (v.isNotEmpty) ids.add(v);
-    }
-  }
-  final urls = <String, String>{};
-  final storage = FirebaseStorage.instance.ref('users/${st.uid}/images');
-  var n = 0;
-  for (final id in ids) {
-    onProgress(ImportProgress('Uploading photos', n++, ids.length));
-    final f = zip.findFile('images/$id.jpg');
-    if (f == null) {
-      sum.missingPhotos++;
-      continue;
-    }
-    final ref = storage.child('$id.jpg');
-    await ref.putData(f.readBytes()!, SettableMetadata(contentType: 'image/jpeg'));
-    urls[id] = await ref.getDownloadURL();
-    sum.photos++;
-  }
+  // Photos uploaded in earlier runs: assetId -> download URL.
+  final photoRef = st.metaRef('photoUrls');
+  final prev = (await _retry(() => photoRef.get())).data() ?? const {};
+  final urls = <String, String>{for (final e in prev.entries) e.key: '${e.value}'};
 
   Map<String, dynamic> withUrls(Map<String, dynamic> m) {
     final o = Map<String, dynamic>.from(m)..remove('id');
@@ -70,15 +66,17 @@ Future<ImportSummary> importZip(
     return o;
   }
 
-  // 2. Records, in batches (Firestore allows 500 writes per batch).
+  // 1. Records first, in batches (Firestore allows 500 writes per batch).
   Future<void> writeAll(CollectionReference<Map<String, dynamic>> col, List<Map<String, dynamic>> rows, String step) async {
-    for (var i = 0; i < rows.length; i += 400) {
+    for (var i = 0; i < rows.length; i += 200) {
       onProgress(ImportProgress(step, i, rows.length));
-      final b = st.db.batch();
-      for (final r in rows.skip(i).take(400)) {
-        b.set(col.doc('${r['id']}'), withUrls(r));
-      }
-      await b.commit();
+      await _retry(() {
+        final b = st.db.batch();
+        for (final r in rows.skip(i).take(200)) {
+          b.set(col.doc('${r['id']}'), withUrls(r));
+        }
+        return b.commit();
+      });
     }
   }
 
@@ -87,17 +85,75 @@ Future<ImportSummary> importZip(
   await writeAll(st.wishRef, wish, 'Saving wish list');
   sum.wish = wish.length;
 
-  // 3. Rates, settings, categories.
   onProgress(const ImportProgress('Saving rates and settings', 0, 1));
   final kur = data['kur'] as Map<String, dynamic>?;
   if (kur != null) {
-    await st.metaRef('kur').set(kur);
+    await _retry(() => st.metaRef('kur').set(kur));
     sum.rates = ((kur['rows'] as List?) ?? const []).length;
   }
   for (final k in ['settings', 'cats']) {
     final v = data[k];
-    if (v is Map<String, dynamic>) await st.metaRef(k).set(v);
+    if (v is Map<String, dynamic>) await _retry(() => st.metaRef(k).set(v));
   }
+
+  // 2. Photos: each asset once (duplicate SKUs share pictures), skipping
+  // those already uploaded. Records are updated every 20 photos, so the app
+  // shows pictures as they arrive and a stop loses almost nothing.
+  final users = <String, List<(CollectionReference<Map<String, dynamic>>, String, String)>>{};
+  void use(CollectionReference<Map<String, dynamic>> col, Map<String, dynamic> r) {
+    for (final (k, f) in [('img', 'imgUrl'), ('thumb', 'thumbUrl')]) {
+      final v = '${r[k] ?? ''}';
+      if (v.isNotEmpty) users.putIfAbsent(v, () => []).add((col, '${r['id']}', f));
+    }
+  }
+
+  for (final r in items) {
+    use(st.itemsRef, r);
+  }
+  for (final r in wish) {
+    use(st.wishRef, r);
+  }
+
+  final todo = users.keys.where((id) => !urls.containsKey(id)).toList();
+  sum.skippedPhotos = users.length - todo.length;
+  final storage = FirebaseStorage.instance.ref('users/${st.uid}/images');
+  final pending = <String>[];
+
+  Future<void> flush() async {
+    if (pending.isEmpty) return;
+    final b = st.db.batch();
+    for (final id in pending) {
+      for (final (col, doc, field) in users[id]!) {
+        b.set(col.doc(doc), {field: urls[id]}, SetOptions(merge: true));
+      }
+    }
+    b.set(photoRef, {for (final id in pending) id: urls[id]}, SetOptions(merge: true));
+    await _retry(() => b.commit());
+    pending.clear();
+  }
+
+  for (var n = 0; n < todo.length; n++) {
+    final id = todo[n];
+    onProgress(ImportProgress('Uploading photos', n, todo.length));
+    final f = zip.findFile('images/$id.jpg');
+    if (f == null) {
+      sum.missingPhotos++;
+      continue;
+    }
+    try {
+      final bytes = f.readBytes()!;
+      final ref = storage.child('$id.jpg');
+      await _retry(() => ref.putData(bytes, SettableMetadata(contentType: 'image/jpeg')));
+      urls[id] = await _retry(() => ref.getDownloadURL());
+      pending.add(id);
+      sum.photos++;
+    } catch (_) {
+      sum.failedPhotos++;
+    }
+    if (pending.length >= 20) await flush();
+  }
+  await flush();
+
   await st.root.set({'importedAt': FieldValue.serverTimestamp(), 'importVersion': data['version'] ?? 1},
       SetOptions(merge: true));
   return sum;
