@@ -1,6 +1,7 @@
 // "Do I have it?": reads a photo on the phone (ML Kit text + barcodes),
 // matches it against the inventory, and can ask Gemini (free tier) for
 // loose cars or boxes whose wording differs from the inventory.
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -130,6 +131,15 @@ String guessQuery(PhotoRead read) {
 
 // ---------------- Gemini (free tier) ----------------
 
+class GeminiError implements Exception {
+  final String message;
+  const GeminiError(this.message);
+  @override
+  String toString() => message;
+}
+
+String _hideKey(String s, String key) => key.isEmpty ? s : s.replaceAll(key, '…');
+
 class GeminiResult {
   final String seen;
   final List<(String id, String why)> matches;
@@ -146,7 +156,8 @@ Future<List<String>> _candidates(String key) async {
   final out = <String>[];
   try {
     final r = await http
-        .get(Uri.parse('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200&key=$key'))
+        .get(Uri.parse('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200'),
+            headers: {'x-goog-api-key': key})
         .timeout(const Duration(seconds: 20));
     if (r.statusCode == 200) {
       final list = (jsonDecode(r.body)['models'] as List).cast<Map<String, dynamic>>();
@@ -167,7 +178,7 @@ Future<List<String>> _candidates(String key) async {
       out.addAll(lites.take(1));
     }
   } catch (_) {}
-  if (out.isEmpty) out.add('gemini-flash-latest');
+  if (out.isEmpty) return const ['gemini-flash-latest']; // don't cache a failed lookup
   return _models = out;
 }
 
@@ -213,21 +224,28 @@ $catalog''';
   });
   http.Response? r;
   String lastErr = 'no model available';
+  var offline = false;
   for (final model in await _candidates(key)) {
     for (var attempt = 0; attempt < 2; attempt++) {
       try {
         r = await http
             .post(
-              Uri.parse('https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent?key=$key'),
-              headers: {'Content-Type': 'application/json'},
+              Uri.parse('https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent'),
+              headers: {'Content-Type': 'application/json', 'x-goog-api-key': key},
               body: body,
             )
             .timeout(const Duration(seconds: 90));
       } catch (e) {
-        lastErr = '$e';
         r = null;
+        if (e is SocketException || '$e'.contains('host lookup') || '$e'.contains('SocketException')) {
+          offline = true;
+          await Future.delayed(const Duration(seconds: 2));
+          continue;
+        }
+        lastErr = e is TimeoutException ? 'no answer in 90 seconds' : '$e';
         continue;
       }
+      offline = false;
       if (r.statusCode == 200) break;
       try {
         lastErr = '${jsonDecode(r.body)['error']['message']}';
@@ -242,9 +260,14 @@ $catalog''';
       break; // retired or not allowed: next model
     }
     if (r != null && r.statusCode == 200) break;
+    if (offline) break; // no network: other models won't help
   }
   if (r == null || r.statusCode != 200) {
-    throw Exception('Gemini is busy or unavailable right now ($lastErr). Try again in a minute.');
+    if (offline) {
+      throw const GeminiError('Could not reach Google from this phone. Check Wi-Fi or mobile data, '
+          'or turn off a DNS / ad blocker (Private DNS) if you use one, then tap Ask Gemini again.');
+    }
+    throw GeminiError('Gemini is busy or unavailable right now (${_hideKey(lastErr, key)}). Try again in a minute.');
   }
   final text = (((jsonDecode(r.body)['candidates'] as List).first['content']['parts'] as List)
           .map((p) => p['text'] ?? '')
