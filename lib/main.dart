@@ -92,7 +92,7 @@ class _SignInPageState extends State<SignInPage> {
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const CarArt(width: 260),
+                      const CarArt(width: 310),
                       const SizedBox(height: 20),
                       Text.rich(
                         TextSpan(

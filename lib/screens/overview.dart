@@ -223,7 +223,7 @@ class _OverviewPageState extends State<OverviewPage> {
                         const Positioned(
                           right: -14,
                           bottom: 10,
-                          child: CarArt(width: 230),
+                          child: CarArt(width: 275),
                         ),
                         Padding(
                           padding: const EdgeInsets.symmetric(horizontal: 20),
