@@ -56,6 +56,8 @@ Color statusColor(BuildContext context, String d) {
       return PL.purple;
     case 'Satış Kaydı':
       return PL.orange;
+    case 'Ön Sipariş':
+      return const Color(0xFFF48FB1);
     case 'Yolda':
       return const Color(0xFF4DD0E1);
     default:

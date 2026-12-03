@@ -265,6 +265,15 @@ class _OverviewPageState extends State<OverviewPage> {
                       () => widget.onOpenModels(chip: 'sarp'),
                     ),
                     const SizedBox(width: 10),
+                    if (by('Ön Sipariş') > 0) ...[
+                      stat(
+                        by('Ön Sipariş'),
+                        'pre-ordered',
+                        const Color(0xFFF48FB1),
+                        () => widget.onOpenModels(chip: 'onsiparis'),
+                      ),
+                      const SizedBox(width: 10),
+                    ],
                     if (by('Yolda') > 0) ...[
                       stat(
                         by('Yolda'),
