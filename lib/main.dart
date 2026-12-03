@@ -7,6 +7,7 @@ import 'screens/models_list.dart';
 import 'screens/more.dart';
 import 'screens/overview.dart';
 import 'screens/scan_page.dart';
+import 'screens/update_ui.dart';
 import 'store.dart';
 import 'theme.dart';
 
@@ -142,6 +143,15 @@ class _HomeShellState extends State<HomeShell> {
   late final Store store = Store(widget.uid)..start();
   int tab = 0;
   final listKey = GlobalKey<ModelsListPageState>();
+
+  @override
+  void initState() {
+    super.initState();
+    // Look for a newer version once, a few seconds after start-up.
+    Future.delayed(const Duration(seconds: 5), () {
+      if (mounted) UpdateUi.quietCheck(context, store);
+    });
+  }
 
   @override
   void dispose() {

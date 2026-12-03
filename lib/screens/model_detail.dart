@@ -2,9 +2,13 @@
 // list it was opened from. Cost lines are shown here, as agreed.
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../format.dart';
+import '../market.dart';
 import '../models.dart';
+import '../money.dart';
+import '../theme.dart';
 import '../store.dart';
 import '../widgets.dart';
 import 'editor.dart';
@@ -138,6 +142,10 @@ class _DetailBody extends StatelessWidget {
           line('Today TL based', tl(c.bTl)),
           if (c.min != null) line('Minimum asking', tl(c.min)),
         ],
+        if (it.durum != 'Satış Kaydı') ...[
+          const Divider(height: 28),
+          _MarketBox(item: it),
+        ],
         const SizedBox(height: 24),
       ],
     );
@@ -161,4 +169,117 @@ class _FullPhoto extends StatelessWidget {
       ),
     ),
   );
+}
+
+/// Market price: saved estimate, "Check now" and store search buttons.
+class _MarketBox extends StatefulWidget {
+  final Item item;
+  const _MarketBox({required this.item});
+  @override
+  State<_MarketBox> createState() => _MarketBoxState();
+}
+
+class _MarketBoxState extends State<_MarketBox> {
+  bool busy = false;
+  String? err;
+
+  Future<void> check(Store st) async {
+    setState(() {
+      busy = true;
+      err = null;
+    });
+    try {
+      final r = await checkMarket(st.geminiKey, widget.item, todayStr());
+      st.saveMarket(widget.item.id, r.data);
+    } catch (e) {
+      if (mounted) {
+        setState(() => err = e is FormatException ? e.message : '$e');
+      }
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final st = StoreScope.of(context);
+    final t = Theme.of(context).textTheme;
+    final p = widget.item.raw['piyasa'];
+    final m = p is Map ? p : null;
+    String range(Object? v, String Function(num) f) {
+      if (v is! Map) return '';
+      final lo = v['low'], hi = v['high'], ty = v['typical'], n = v['n'];
+      return [
+        if (ty is num) 'about ${f(ty)}',
+        if (lo is num && hi is num) '(${f(lo)} – ${f(hi)})',
+        if (n is num) '· $n sold',
+      ].join(' ');
+    }
+
+    final cur = st.money.current;
+    String usdTl(num v) =>
+        cur == null ? usd(v) : '${usd(v)} ≈ ${tl(v * cur.usd)}';
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Expanded(child: Text('Market price', style: t.titleMedium)),
+            if (st.geminiKey.isNotEmpty)
+              TextButton.icon(
+                onPressed: busy ? null : () => check(st),
+                icon: busy
+                    ? const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.auto_awesome, size: 18),
+                label: Text(
+                  busy
+                      ? 'Checking…'
+                      : (m == null ? 'Check now' : 'Check again'),
+                ),
+              ),
+          ],
+        ),
+        if (m != null) ...[
+          if (m['ebay'] != null) Text('eBay sold: ${range(m['ebay'], usdTl)}'),
+          if (m['yahoo'] != null)
+            Text('Yahoo JP sold: ${range(m['yahoo'], (v) => '¥${nf(v)}')}'),
+          if (m['ebay'] == null && m['yahoo'] == null)
+            const Text('No matching sold listings found.'),
+          Text(
+            [
+              'Checked ${fmtD('${m['date'] ?? ''}')}',
+              if ('${m['note'] ?? ''}'.isNotEmpty) '${m['note']}',
+            ].join(' · '),
+            style: t.bodySmall?.copyWith(color: PL.muted),
+          ),
+        ] else if (st.geminiKey.isEmpty)
+          Text(
+            'Add a Gemini key under More to get an estimate; the searches below work without it.',
+            style: t.bodySmall?.copyWith(color: PL.muted),
+          ),
+        if (err != null)
+          Text(err!, style: const TextStyle(color: Color(0xFFFF6B6B))),
+        const SizedBox(height: 6),
+        Wrap(
+          spacing: 6,
+          runSpacing: 6,
+          children: [
+            for (final (label, url) in marketLinks(widget.item))
+              ActionChip(
+                label: Text(label),
+                avatar: const Icon(Icons.open_in_new, size: 16),
+                onPressed: () => launchUrl(
+                  Uri.parse(url),
+                  mode: LaunchMode.externalApplication,
+                ),
+              ),
+          ],
+        ),
+      ],
+    );
+  }
 }

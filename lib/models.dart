@@ -24,6 +24,7 @@ const durumValues = [
   'Sarp Koleksiyon',
   'Lükse Dönecek',
   'Satılacak',
+  'Yolda',
   'Satıldı',
   'Satış Kaydı',
 ];
@@ -36,6 +37,7 @@ const durumLabel = {
   'Sarp Koleksiyon': "Sarp's collection",
   'Lükse Dönecek': 'Swap to Lüks',
   'Satılacak': 'For sale',
+  'Yolda': 'On the way',
   'Satıldı': 'Sold',
   'Satış Kaydı': 'Sale record',
 };

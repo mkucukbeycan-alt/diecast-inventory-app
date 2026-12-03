@@ -31,6 +31,7 @@ class Store extends ChangeNotifier {
   List<Cat> cats = List.of(defaultCats);
   bool itemsLoaded = false;
   String geminiKey = '';
+  String ghToken = ''; // read-only GitHub token for updates (private repo)
   Object? error;
 
   final _subs = <StreamSubscription>[];
@@ -76,6 +77,7 @@ class Store extends ChangeNotifier {
       metaRef('settings').snapshots().listen((d) {
         final m = d.data() ?? const {};
         geminiKey = '${m['geminiKey'] ?? ''}'.trim();
+        ghToken = '${m['ghToken'] ?? ''}'.trim();
         settings = Settings(
           faiz: (m['faiz'] as num?)?.toDouble() ?? .4,
           stopaj: (m['stopaj'] as num?)?.toDouble() ?? .12,
@@ -100,6 +102,9 @@ class Store extends ChangeNotifier {
     error = e;
     notifyListeners();
   }
+
+  Future<void> saveGhToken(String t) =>
+      metaRef('settings').set({'ghToken': t.trim()}, SetOptions(merge: true));
 
   Future<void> saveGeminiKey(String key) =>
       metaRef('settings')
@@ -129,6 +134,12 @@ class Store extends ChangeNotifier {
     ref.set(clean(data)).catchError(_onError);
     return ref.id;
   }
+
+  /// Saves a market price check on the model, without touching other fields.
+  void saveMarket(String id, Map<String, dynamic> data) => itemsRef
+      .doc(id)
+      .set({'piyasa': data}, SetOptions(merge: true))
+      .catchError(_onError);
 
   void deleteItem(Item it) => itemsRef.doc(it.id).delete().catchError(_onError);
 

@@ -9,7 +9,9 @@ import '../format.dart';
 import '../importer.dart';
 import '../theme.dart';
 import '../store.dart';
+import 'export_ui.dart';
 import 'rates.dart';
+import 'update_ui.dart';
 import 'wish.dart';
 
 class MorePage extends StatefulWidget {
@@ -239,6 +241,31 @@ class _MorePageState extends State<MorePage> {
             ),
           ),
           Card(
+            child: Column(
+              children: [
+                ListTile(
+                  leading: const Icon(
+                    Icons.table_view_outlined,
+                    color: PL.green,
+                  ),
+                  title: const Text('Export to Excel'),
+                  subtitle: const Text(
+                    'Your tracker layout with live formulas',
+                  ),
+                  onTap: () => ExportUi.excel(context, st),
+                ),
+                ListTile(
+                  leading: const Icon(Icons.backup_outlined, color: PL.blue),
+                  title: const Text('Backup'),
+                  subtitle: const Text(
+                    'One file with everything; Import data reads it back',
+                  ),
+                  onTap: () => ExportUi.backup(context, st),
+                ),
+              ],
+            ),
+          ),
+          Card(
             child: ListTile(
               leading: const Icon(Icons.upload_file),
               title: const Text('Import data'),
@@ -291,10 +318,29 @@ class _MorePageState extends State<MorePage> {
                 subtitle: Text('${st.error}'),
               ),
             ),
-          Padding(
-            padding: const EdgeInsets.all(12),
-            child: Text('Version $version', style: t.bodySmall),
+          Card(
+            child: Column(
+              children: [
+                ListTile(
+                  leading: const Icon(Icons.system_update_outlined),
+                  title: const Text('Check for updates'),
+                  subtitle: Text('This is version $version'),
+                  onTap: () => UpdateUi.check(context, st),
+                ),
+                if (st.ghToken.isNotEmpty)
+                  ListTile(
+                    dense: true,
+                    leading: const SizedBox(width: 24),
+                    title: const Text('Update token'),
+                    subtitle: const Text(
+                      'Set. Not needed once the repository is public.',
+                    ),
+                    onTap: () => UpdateUi.editToken(context, st),
+                  ),
+              ],
+            ),
           ),
+          const SizedBox(height: 12),
         ],
       ),
     );

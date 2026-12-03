@@ -424,3 +424,11 @@ $ex''';
       if ('${e.value ?? ''}'.trim().isNotEmpty) e.key: '${e.value}'.trim(),
   };
 }
+
+/// Text-only question that expects a JSON answer.
+Future<Map<String, dynamic>> geminiText(String key, String prompt) async =>
+    _json(
+      await _generate(key, [
+        {'text': prompt},
+      ]),
+    );

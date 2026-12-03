@@ -15,6 +15,7 @@ import '../format.dart';
 import '../models.dart';
 import '../money.dart';
 import '../photos.dart';
+import '../scan.dart' show norm;
 import '../store.dart';
 import '../theme.dart';
 
@@ -309,6 +310,47 @@ class _EditorPageState extends State<EditorPage> {
         .isEmpty) {
       setState(() => err = 'Enter at least a brand, model or details.');
       return;
+    }
+    // Duplicate warning: another model with the same SKU.
+    final sku = norm('${o['sku'] ?? ''}');
+    final oldSku = norm(widget.item?.sku ?? '');
+    if (sku.length >= 4 && sku != oldSku) {
+      final same = st.items
+          .where(
+            (it) =>
+                it.id != widget.item?.id &&
+                it.durum != 'Satış Kaydı' &&
+                norm(it.sku) == sku,
+          )
+          .toList();
+      if (same.isNotEmpty) {
+        final go = await showDialog<bool>(
+          context: context,
+          builder: (d) => AlertDialog(
+            title: const Text('You already have this SKU'),
+            content: Text(
+              [
+                for (final it in same.take(4))
+                  '• ${st.catLabel(it.sheet)} No ${it.no}: ${[it.title, it.detay].where((x) => x.isNotEmpty).join(' · ')} (${statusLabel(it.durum)})',
+                if (same.length > 4) '…and ${same.length - 4} more',
+                '',
+                'Save this one as well?',
+              ].join('\n'),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(d, false),
+                child: const Text('Go back'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(d, true),
+                child: const Text('Save anyway'),
+              ),
+            ],
+          ),
+        );
+        if (go != true) return;
+      }
     }
     if ('${o['pb'] ?? ''}'.isEmpty) o['pb'] = 'TL';
     if (isNew || sheet != origSheet) o['ord'] = st.nextOrd(sheet);

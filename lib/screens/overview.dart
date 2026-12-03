@@ -265,6 +265,15 @@ class _OverviewPageState extends State<OverviewPage> {
                       () => widget.onOpenModels(chip: 'sarp'),
                     ),
                     const SizedBox(width: 10),
+                    if (by('Yolda') > 0) ...[
+                      stat(
+                        by('Yolda'),
+                        'on the way',
+                        const Color(0xFF4DD0E1),
+                        () => widget.onOpenModels(chip: 'yolda'),
+                      ),
+                      const SizedBox(width: 10),
+                    ],
                     stat(
                       own.where((x) => x.tarih.compareTo(m30) >= 0).length,
                       'last 30 days',

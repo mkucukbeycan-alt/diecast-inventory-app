@@ -34,6 +34,7 @@ const quickChips = [
   ['all', 'All'],
   ['satilacak', 'For sale'],
   ['sarp', 'Sarp'],
+  ['yolda', 'On the way'],
   ['sold', 'Sold'],
   ['nosku', 'No SKU'],
   ['noprice', 'No price'],
@@ -127,6 +128,8 @@ bool passChip(Item it, String chip) {
       return it.durum == 'Satıldı' || it.durum == 'Satış Kaydı';
     case 'sarp':
       return it.durum == 'Sarp Koleksiyon';
+    case 'yolda':
+      return it.durum == 'Yolda';
     case 'nosku':
       return it.sku.isEmpty;
     case 'noprice':
