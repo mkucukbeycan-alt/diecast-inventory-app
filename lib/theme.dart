@@ -162,132 +162,21 @@ class _CheckerPainter extends CustomPainter {
 }
 
 /// Line-art GT car with speed lines, used as decoration.
+/// Highlight-line side view of a 911 GT3 RS (from Mehmet's picture):
+/// light strokes on a transparent background, tinted with [color].
 class CarArt extends StatelessWidget {
   final double width;
   final Color color;
-  final Color wheelFill;
-  const CarArt({
-    super.key,
-    this.width = 230,
-    this.color = PL.yellow,
-    this.wheelFill = PL.bg,
-  });
+  const CarArt({super.key, this.width = 230, this.color = Colors.white});
   @override
-  Widget build(BuildContext context) => SizedBox(
+  Widget build(BuildContext context) => Image.asset(
+    'assets/car_lines.png',
     width: width,
-    height: width * 98 / 300,
-    child: CustomPaint(painter: _CarPainter(color, wheelFill)),
+    height: width * 150 / 666,
+    color: color,
+    colorBlendMode: BlendMode.srcIn,
+    filterQuality: FilterQuality.medium,
   );
-}
-
-class _CarPainter extends CustomPainter {
-  final Color color, wheelFill;
-  _CarPainter(this.color, this.wheelFill);
-  @override
-  void paint(Canvas canvas, Size size) {
-    // Side view of a 911 GT3 RS (992), nose to the right: low sloping
-    // bonnet, fastback roof, ducktail and the tall swan-neck wing.
-    canvas.scale(size.width / 300, size.height / 98);
-    final stroke = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 2.6
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round;
-    const wy = 80.0, wr = 16.0, rearX = 92.0, frontX = 218.0;
-    final body = Path()
-      ..moveTo(40, wy - 4)
-      // tail and ducktail
-      ..lineTo(36, 54)
-      ..cubicTo(36, 48, 40, 45, 48, 44)
-      // fastback rising to the roof
-      ..cubicTo(64, 38, 88, 22, 120, 16)
-      ..cubicTo(134, 13, 148, 13, 156, 16)
-      // windscreen down to the cowl
-      ..lineTo(188, 33)
-      // short bonnet down to the nose
-      ..cubicTo(214, 36, 240, 41, 256, 47)
-      ..cubicTo(266, 51, 270, 60, 268, 70)
-      ..lineTo(264, wy - 2)
-      // front arch
-      ..lineTo(frontX + wr + 4, wy - 2)
-      ..arcToPoint(
-        Offset(frontX - wr - 4, wy - 2),
-        radius: const Radius.circular(wr + 4),
-        clockwise: false,
-      )
-      // sill
-      ..lineTo(rearX + wr + 4, wy - 2)
-      // rear arch
-      ..arcToPoint(
-        Offset(rearX - wr - 4, wy - 2),
-        radius: const Radius.circular(wr + 4),
-        clockwise: false,
-      )
-      ..close();
-    final glass = Path()
-      ..moveTo(82, 37)
-      ..cubicTo(96, 28, 110, 21, 124, 19)
-      ..cubicTo(136, 17, 146, 17, 152, 19)
-      ..lineTo(176, 35)
-      ..close();
-    canvas.drawPath(body, stroke);
-    canvas.drawPath(glass, stroke);
-    final thin = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.6
-      ..strokeCap = StrokeCap.round;
-    // B-pillar, door line and the side intake ahead of the rear wheel
-    canvas.drawLine(const Offset(140, 18), const Offset(134, 36), stroke);
-    canvas.drawLine(const Offset(178, 38), const Offset(176, 62), thin);
-    canvas.drawLine(const Offset(124, 44), const Offset(118, 54), thin);
-    canvas.drawLine(const Offset(130, 44), const Offset(124, 54), thin);
-    // swan-neck wing above the ducktail
-    final wing = Path()
-      ..moveTo(24, 10)
-      ..cubicTo(40, 5, 62, 4, 80, 6)
-      ..lineTo(79, 11)
-      ..cubicTo(62, 10, 42, 11, 26, 15)
-      ..close();
-    canvas.drawPath(wing, stroke);
-    canvas.drawPath(
-      Path()
-        ..moveTo(60, 40)
-        ..cubicTo(58, 26, 60, 12, 66, 4)
-        ..lineTo(70, 5),
-      stroke,
-    );
-    // front wing louvres and headlamp
-    for (var k = 0; k < 3; k++) {
-      final x = 200.0 + k * 7;
-      canvas.drawLine(
-        Offset(x, 37.5 + k * .8),
-        Offset(x + 4, 38 + k * .8),
-        thin,
-      );
-    }
-    canvas.save();
-    canvas.translate(244, 44);
-    canvas.rotate(.35);
-    canvas.drawOval(const Rect.fromLTWH(-6, -4, 12, 8), thin);
-    canvas.restore();
-    // wheels with centre-lock hubs
-    final fill = Paint()..color = wheelFill;
-    for (final x in [rearX, frontX]) {
-      canvas.drawCircle(Offset(x, wy), wr, fill);
-      canvas.drawCircle(Offset(x, wy), wr, stroke);
-      canvas.drawCircle(Offset(x, wy), 4.5, thin);
-    }
-    final speed = Paint()
-      ..color = PL.text.withValues(alpha: .6)
-      ..strokeWidth = 2;
-    canvas.drawLine(const Offset(-40, 34), const Offset(20, 34), speed);
-    canvas.drawLine(const Offset(-24, 54), const Offset(28, 54), speed);
-  }
-
-  @override
-  bool shouldRepaint(_CarPainter old) => old.color != color;
 }
 
 /// The red hero band with a diagonal cut, as in the mockup.
