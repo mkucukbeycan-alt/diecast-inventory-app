@@ -74,6 +74,13 @@ class Item {
   String get imgUrl => s('imgUrl');
   bool get hasPicture => imgUrl.isNotEmpty || thumbUrl.isNotEmpty;
   bool get isInHand => inHand.contains(durum);
+  bool get isSold => durum == 'Satıldı';
+  // Sale of a sold model (one row per sold model since 1.5).
+  num? get satisTutar => raw['satisTutar'] is num
+      ? raw['satisTutar'] as num
+      : num.tryParse(s('satisTutar'));
+  String get satisPb => s('satisPb').isEmpty ? 'TL' : s('satisPb');
+  String get satisTarih => s('satisTarih');
 
   String get title => [marka, model].where((x) => x.isNotEmpty).join(' ');
   String get scaleShort => olcek.replaceAll(RegExp(r'[- ]'), '');

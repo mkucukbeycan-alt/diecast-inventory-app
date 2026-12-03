@@ -142,7 +142,30 @@ class _DetailBody extends StatelessWidget {
           line('Today TL based', tl(c.bTl)),
           if (c.min != null) line('Minimum asking', tl(c.min)),
         ],
-        if (it.durum != 'Satış Kaydı') ...[
+        if (it.isSold) ...[
+          const SizedBox(height: 8),
+          Text('Sale', style: t.titleMedium),
+          const SizedBox(height: 4),
+          if (it.satisTutar == null)
+            line('Sold for', 'not filled in yet (Edit to add)')
+          else ...[
+            line(
+              'Sold for',
+              '${nf(it.satisTutar, it.satisTutar! % 1 == 0 ? 0 : 2)} ${it.satisPb}',
+            ),
+            line(
+              'Sale date',
+              it.satisTarih.isEmpty ? '–' : fmtD(it.satisTarih),
+            ),
+            if (c.saleUsd != null) line('Sale USD', usd2(c.saleUsd)),
+            if (c.saleUsd != null && c.usd != null)
+              line(
+                'Profit',
+                '${usd2(c.saleUsd! - c.usd!)}  (${tl(c.saleTl! - c.harc! - (c.mev ?? 0))} after interest)',
+              ),
+          ],
+        ],
+        if (it.durum != 'Satış Kaydı' && !it.isSold) ...[
           const Divider(height: 28),
           _MarketBox(item: it),
         ],

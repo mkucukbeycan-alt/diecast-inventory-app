@@ -316,6 +316,7 @@ Uint8List buildWorkbook({
     'Bugün TL bazlı (USD)',
     'Min. Satış (TL)',
     'Not',
+    'Satış Tarihi',
   ];
   for (final c in cats) {
     final n = xn[c.id]!;
@@ -347,8 +348,33 @@ Uint8List buildWorkbook({
         12,
         30,
       ];
-    final list = items.where((x) => x.sheet == c.id).toList()
+    final own = items.where((x) => x.sheet == c.id).toList()
       ..sort((a, b) => a.ord.compareTo(b.ord));
+    // Sales are written as negative "Satış Kaydı" rows, as in the tracker.
+    final sales = [
+      for (final it in own)
+        if (it.isSold && it.satisTutar != null && it.satisTarih.isNotEmpty)
+          Item('${it.id}_sale', {
+            for (final k in [
+              'sheet',
+              'uretici',
+              'sku',
+              'seri',
+              'marka',
+              'model',
+              'detay',
+              'renk',
+              'olcek',
+              'malzeme',
+            ])
+              k: it.raw[k],
+            'tutar': -it.satisTutar!,
+            'pb': it.satisPb,
+            'tarih': it.satisTarih,
+            'durum': 'Satış Kaydı',
+          }),
+    ]..sort((a, b) => a.tarih.compareTo(b.tarih));
+    final list = [...own, ...sales];
     final last = list.length + 4 < 5 ? 5 : list.length + 4;
     ws.put('A1', txt(n, s: _S.bold));
     for (final (k, v) in [
@@ -361,7 +387,7 @@ Uint8List buildWorkbook({
     ]) {
       ws.put('${k}1', txt(v));
     }
-    final s = m.sums(list);
+    final s = m.sums(own); // sales already counted on the sold rows
     ws.put('B2', txt('Elde olan adet'));
     ws.put(
       'C2',
@@ -451,7 +477,13 @@ Uint8List buildWorkbook({
         ),
       );
       ws.put('R$r', t(e(o.harc), f: 'IF(P$r="","",P$r*N$r)', s: _S.n0));
-      ws.put('S$r', t(e(o.gun), f: 'IF(M$r="","",TODAY()-M$r)', s: _S.int0));
+      if (it.isSold && it.satisTarih.isNotEmpty) {
+        ws.put('Z$r', num0(_dnum(it.satisTarih), _S.date));
+      }
+      ws.put(
+        'S$r',
+        t(e(o.gun), f: 'IF(M$r="","",IF(Z$r="",TODAY(),Z$r)-M$r)', s: _S.int0),
+      );
       ws.put(
         'T$r',
         t(

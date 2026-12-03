@@ -33,7 +33,10 @@ void main() {
       'tutarF': '=27*0.71',
       'pb': 'USD',
       'tarih': '2026-06-05',
-      'durum': 'Satılacak',
+      'durum': 'Satıldı',
+      'satisTutar': 1200,
+      'satisPb': 'TL',
+      'satisTarih': '2026-06-20',
     }),
     Item('c', {
       'sheet': 1,

@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'edit.dart';
 import 'models.dart';
+import 'sales.dart';
 import 'money.dart';
 
 class Store extends ChangeNotifier {
@@ -42,6 +43,7 @@ class Store extends ChangeNotifier {
     _subs.add(
       itemsRef.snapshots().listen((q) {
         items = q.docs.map((d) => Item(d.id, d.data())).toList();
+        _mergeSales();
         itemsLoaded = true;
         notifyListeners();
       }, onError: _onError),
@@ -141,9 +143,26 @@ class Store extends ChangeNotifier {
       .set({'piyasa': data}, SetOptions(merge: true))
       .catchError(_onError);
 
+  final _merging = <String>{};
+
+  /// Folds old "Satış Kaydı" rows into their sold model (see sales.dart).
+  void _mergeSales() {
+    final todo = findSaleMerges(items)
+        .where((m) => !_merging.contains(m.record.id))
+        .toList();
+    if (todo.isEmpty) return;
+    final b = db.batch();
+    for (final m in todo) {
+      _merging.add(m.record.id);
+      b.set(itemsRef.doc(m.sold.id), m.fields, SetOptions(merge: true));
+      b.delete(itemsRef.doc(m.record.id));
+    }
+    b.commit().catchError(_onError);
+  }
+
   void deleteItem(Item it) => itemsRef.doc(it.id).delete().catchError(_onError);
 
-  /// Marks [it] as sold and adds a negative "Satış Kaydı" row, as in the Excel.
+  /// Marks [it] as sold with the sale on the same row.
   void sellItem(
     Item it,
     Map<String, dynamic> current, {
@@ -151,30 +170,18 @@ class Store extends ChangeNotifier {
     required String pb,
     required String date,
   }) {
-    final sale = Map<String, dynamic>.from(current)
-      ..removeWhere(
-        (k, _) => const {
-          'tutarF',
-          'note',
-          'img',
-          'thumb',
-          'imgUrl',
-          'thumbUrl',
-          'barcode',
-        }.contains(k),
-      )
-      ..addAll({
-        'no': nextNo(it.sheet),
-        'ord': nextOrd(it.sheet),
-        'tutar': -price,
-        'pb': pb,
-        'tarih': date,
-        'durum': 'Satış Kaydı',
-      });
-    final b = db.batch();
-    b.set(itemsRef.doc(it.id), clean({...current, 'durum': 'Satıldı'}));
-    b.set(itemsRef.doc(), clean(sale));
-    b.commit().catchError(_onError);
+    itemsRef
+        .doc(it.id)
+        .set(
+          clean({
+            ...current,
+            'durum': 'Satıldı',
+            'satisTutar': price,
+            'satisPb': pb,
+            'satisTarih': date,
+          }),
+        )
+        .catchError(_onError);
   }
 
   void saveRates(List<Rate> list) {

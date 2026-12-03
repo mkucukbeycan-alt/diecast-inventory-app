@@ -29,6 +29,9 @@ class Cost {
   double? bTl; // today value, TL based (spent + interest)
   double? bTlUsd; // TL-based value converted to USD
   double? min; // minimum asking price TL
+  // Sold models: the sale, converted at the sale-date rate.
+  double? saleUsd;
+  double? saleTl;
 }
 
 class Money {
@@ -63,24 +66,32 @@ class Money {
     final r = rateAt(it.tarih), c = current;
     if (r == null || c == null) return o;
     final t = (it.tutar ?? 0).toDouble();
-    o.usd = it.pb == 'TL'
-        ? t / r.usd
-        : it.pb == 'EUR'
-        ? t * r.eur / r.usd
-        : t;
+    o.usd = toUsd(t, it.pb, r);
     o.harc = o.usd! * r.usd;
-    final days = DateTime.parse(today)
-        .difference(DateTime.parse(it.tarih))
-        .inDays;
+    // Interest runs until the sale date for sold models, else until today.
+    final end = it.isSold && it.satisTarih.isNotEmpty ? it.satisTarih : today;
+    var days = DateTime.parse(end).difference(DateTime.parse(it.tarih)).inDays;
+    if (days < 0) days = 0;
+    if (it.isSold && it.satisTutar != null && it.satisTarih.isNotEmpty) {
+      final sr = rateAt(it.satisTarih)!;
+      o.saleUsd = toUsd(it.satisTutar!.toDouble(), it.satisPb, sr);
+      o.saleTl = o.saleUsd! * sr.usd;
+    }
     o.gun = days;
     final base = o.harc! > 0 ? o.harc! : 0.0;
     o.mev = base * settings.faiz / 365 * days * (1 - settings.stopaj);
     o.bUsd = o.usd! * c.usd;
     o.bTl = o.harc! + o.mev!;
     o.bTlUsd = o.bTl! / c.usd;
-    o.min = t < 0 ? null : (o.bUsd! > o.bTl! ? o.bUsd : o.bTl);
+    o.min = t < 0 || it.isSold ? null : (o.bUsd! > o.bTl! ? o.bUsd : o.bTl);
     return o;
   }
+
+  static double toUsd(double t, String pb, Rate r) => pb == 'TL'
+      ? t / r.usd
+      : pb == 'EUR'
+      ? t * r.eur / r.usd
+      : t;
 
   Totals sums(Iterable<Item> list) {
     final s = Totals();
@@ -93,6 +104,17 @@ class Money {
       s.bUsd += c.bUsd ?? 0;
       s.bTl += c.bTl ?? 0;
       s.bTlUsd += c.bTlUsd ?? 0;
+      // A sale lowers the holding cost, like the old negative sale rows.
+      final cur = current;
+      if (c.saleUsd != null && cur != null) {
+        s.usd -= c.saleUsd!;
+        s.harc -= c.saleTl!;
+        s.bUsd -= c.saleUsd! * cur.usd;
+        s.bTl -= c.saleTl!;
+        s.bTlUsd -= c.saleTl! / cur.usd;
+        s.soldCost += c.usd ?? 0;
+        s.soldFor += c.saleUsd!;
+      }
     }
     return s;
   }
@@ -101,4 +123,5 @@ class Money {
 class Totals {
   int n = 0;
   double usd = 0, harc = 0, mev = 0, bUsd = 0, bTl = 0, bTlUsd = 0;
+  double soldCost = 0, soldFor = 0; // USD: what sold models cost and fetched
 }

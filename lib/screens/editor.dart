@@ -1,6 +1,6 @@
 // Add or edit a model. Same fields and rules as the web app's editor:
 // price can be a sum like 27*0,71 (kept as formula), the number follows the
-// category, and "I sold it" adds a negative Satış Kaydı row.
+// category, and "I sold it" stores the sale on the same row.
 import 'dart:io';
 
 import 'package:cached_network_image/cached_network_image.dart';
@@ -141,6 +141,14 @@ class _EditorPageState extends State<EditorPage> {
         '${x['tutarF'] ?? ''}',
       ),
     );
+    c['satisTutar'] = TextEditingController(
+      text: amountText(
+        x['satisTutar'] is num
+            ? x['satisTutar'] as num
+            : num.tryParse('${x['satisTutar'] ?? ''}'),
+        '',
+      ),
+    );
   }
 
   @override
@@ -167,6 +175,18 @@ class _EditorPageState extends State<EditorPage> {
     if (!a.err) {
       o['tutar'] = a.v;
       o['tutarF'] = a.f;
+    }
+    if (o['durum'] == 'Satıldı') {
+      final sa = parseAmt(c['satisTutar']!.text);
+      if (!sa.err) o['satisTutar'] = sa.v;
+      if (o['satisTutar'] != null && '${o['satisPb'] ?? ''}'.isEmpty) {
+        o['satisPb'] = 'TL';
+      }
+    } else {
+      // Not sold (any more): no sale on the record.
+      o.remove('satisTutar');
+      o.remove('satisPb');
+      o.remove('satisTarih');
     }
     return o;
   }
@@ -400,7 +420,7 @@ class _EditorPageState extends State<EditorPage> {
             mainAxisSize: MainAxisSize.min,
             children: [
               const Text(
-                'This model becomes "Sold" and a "Sale record" row with a negative amount is added to the same category, as in your Excel.',
+                'This model becomes "Sold" with the sale price and date. Deposit interest stops on the sale date.',
               ),
               const SizedBox(height: 12),
               TextField(
@@ -731,6 +751,58 @@ class _EditorPageState extends State<EditorPage> {
               style: t.bodySmall?.copyWith(color: PL.muted),
             ),
           ),
+          if (x['durum'] == 'Satıldı') ...[
+            Text('Sale', style: t.titleSmall),
+            const SizedBox(height: 6),
+            TextField(
+              controller: c['satisTutar'],
+              onChanged: (_) => setState(() {}),
+              decoration: InputDecoration(
+                labelText: 'Sold for',
+                hintText: 'leave empty if not known yet',
+                errorText: parseAmt(c['satisTutar']!.text).err
+                    ? 'Invalid amount'
+                    : null,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Expanded(
+                  child: SegmentedButton<String>(
+                    segments: [
+                      for (final p in currencies)
+                        ButtonSegment(value: p, label: Text(p)),
+                    ],
+                    selected: {
+                      currencies.contains(x['satisPb'])
+                          ? x['satisPb'] as String
+                          : 'TL',
+                    },
+                    onSelectionChanged: (v) =>
+                        setState(() => x['satisPb'] = v.first),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                OutlinedButton.icon(
+                  icon: const Icon(Icons.event),
+                  label: Text(
+                    '${x['satisTarih'] ?? ''}'.isEmpty
+                        ? 'Sale date'
+                        : fmtD('${x['satisTarih']}'),
+                  ),
+                  onPressed: () async {
+                    final p = await _pickDate(
+                      context,
+                      '${x['satisTarih'] ?? ''}',
+                    );
+                    if (p != null) setState(() => x['satisTarih'] = p);
+                  },
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+          ],
           TextField(
             controller: c['note'],
             maxLines: 2,

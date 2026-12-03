@@ -111,10 +111,44 @@ class CostsPage extends StatelessWidget {
               ),
             ),
           ),
+          if (total.soldFor > 0 || st.items.any((x) => x.isSold))
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Sales', style: t.titleMedium),
+                    const SizedBox(height: 6),
+                    _kv(
+                      context,
+                      'Models sold',
+                      '${st.items.where((x) => x.isSold).length}',
+                    ),
+                    _kv(context, 'They cost', usd(total.soldCost)),
+                    _kv(context, 'Sold for', usd(total.soldFor)),
+                    _kv(
+                      context,
+                      'Profit',
+                      usd(total.soldFor - total.soldCost),
+                      big: true,
+                    ),
+                    if (st.items.any((x) => x.isSold && x.satisTutar == null))
+                      Padding(
+                        padding: const EdgeInsets.only(top: 6),
+                        child: Text(
+                          '${st.items.where((x) => x.isSold && x.satisTutar == null).length} sold model(s) without a sale price are not counted here.',
+                          style: t.bodySmall?.copyWith(color: cs.outline),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
           Padding(
             padding: const EdgeInsets.all(8),
             child: Text(
-              'Sold models stay in the totals; their Satış Kaydı rows subtract the sale price.',
+              'Sold models stay in the totals minus their sale price; their deposit interest stops on the sale date.',
               style: t.bodySmall?.copyWith(color: cs.outline),
             ),
           ),
