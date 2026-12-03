@@ -175,7 +175,7 @@ class CarArt extends StatelessWidget {
   @override
   Widget build(BuildContext context) => SizedBox(
     width: width,
-    height: width * 90 / 300,
+    height: width * 98 / 300,
     child: CustomPaint(painter: _CarPainter(color, wheelFill)),
   );
 }
@@ -185,40 +185,105 @@ class _CarPainter extends CustomPainter {
   _CarPainter(this.color, this.wheelFill);
   @override
   void paint(Canvas canvas, Size size) {
-    canvas.scale(size.width / 300, size.height / 90);
+    // Side view of a 911 GT3 RS (992), nose to the right: low sloping
+    // bonnet, fastback roof, ducktail and the tall swan-neck wing.
+    canvas.scale(size.width / 300, size.height / 98);
     final stroke = Paint()
       ..color = color
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 3
+      ..strokeWidth = 2.6
+      ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round;
+    const wy = 80.0, wr = 16.0, rearX = 92.0, frontX = 218.0;
     final body = Path()
-      ..moveTo(10, 62)
-      ..cubicTo(20, 48, 60, 40, 95, 38)
-      ..lineTo(135, 22)
-      ..cubicTo(150, 16, 190, 14, 215, 22)
-      ..lineTo(250, 38)
-      ..cubicTo(270, 40, 288, 46, 292, 58)
-      ..lineTo(292, 64)
-      ..lineTo(10, 64)
+      ..moveTo(40, wy - 4)
+      // tail and ducktail
+      ..lineTo(36, 54)
+      ..cubicTo(36, 48, 40, 45, 48, 44)
+      // fastback rising to the roof
+      ..cubicTo(64, 38, 88, 22, 120, 16)
+      ..cubicTo(134, 13, 148, 13, 156, 16)
+      // windscreen down to the cowl
+      ..lineTo(188, 33)
+      // short bonnet down to the nose
+      ..cubicTo(214, 36, 240, 41, 256, 47)
+      ..cubicTo(266, 51, 270, 60, 268, 70)
+      ..lineTo(264, wy - 2)
+      // front arch
+      ..lineTo(frontX + wr + 4, wy - 2)
+      ..arcToPoint(
+        Offset(frontX - wr - 4, wy - 2),
+        radius: const Radius.circular(wr + 4),
+        clockwise: false,
+      )
+      // sill
+      ..lineTo(rearX + wr + 4, wy - 2)
+      // rear arch
+      ..arcToPoint(
+        Offset(rearX - wr - 4, wy - 2),
+        radius: const Radius.circular(wr + 4),
+        clockwise: false,
+      )
       ..close();
-    final window = Path()
-      ..moveTo(140, 36)
-      ..lineTo(155, 24)
-      ..cubicTo(170, 20, 195, 20, 208, 26)
-      ..lineTo(225, 36)
+    final glass = Path()
+      ..moveTo(82, 37)
+      ..cubicTo(96, 28, 110, 21, 124, 19)
+      ..cubicTo(136, 17, 146, 17, 152, 19)
+      ..lineTo(176, 35)
       ..close();
     canvas.drawPath(body, stroke);
-    canvas.drawPath(window, stroke);
+    canvas.drawPath(glass, stroke);
+    final thin = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.6
+      ..strokeCap = StrokeCap.round;
+    // B-pillar, door line and the side intake ahead of the rear wheel
+    canvas.drawLine(const Offset(140, 18), const Offset(134, 36), stroke);
+    canvas.drawLine(const Offset(178, 38), const Offset(176, 62), thin);
+    canvas.drawLine(const Offset(124, 44), const Offset(118, 54), thin);
+    canvas.drawLine(const Offset(130, 44), const Offset(124, 54), thin);
+    // swan-neck wing above the ducktail
+    final wing = Path()
+      ..moveTo(24, 10)
+      ..cubicTo(40, 5, 62, 4, 80, 6)
+      ..lineTo(79, 11)
+      ..cubicTo(62, 10, 42, 11, 26, 15)
+      ..close();
+    canvas.drawPath(wing, stroke);
+    canvas.drawPath(
+      Path()
+        ..moveTo(60, 40)
+        ..cubicTo(58, 26, 60, 12, 66, 4)
+        ..lineTo(70, 5),
+      stroke,
+    );
+    // front wing louvres and headlamp
+    for (var k = 0; k < 3; k++) {
+      final x = 200.0 + k * 7;
+      canvas.drawLine(
+        Offset(x, 37.5 + k * .8),
+        Offset(x + 4, 38 + k * .8),
+        thin,
+      );
+    }
+    canvas.save();
+    canvas.translate(244, 44);
+    canvas.rotate(.35);
+    canvas.drawOval(const Rect.fromLTWH(-6, -4, 12, 8), thin);
+    canvas.restore();
+    // wheels with centre-lock hubs
     final fill = Paint()..color = wheelFill;
-    for (final x in [75.0, 235.0]) {
-      canvas.drawCircle(Offset(x, 64), 14, fill);
-      canvas.drawCircle(Offset(x, 64), 14, stroke);
+    for (final x in [rearX, frontX]) {
+      canvas.drawCircle(Offset(x, wy), wr, fill);
+      canvas.drawCircle(Offset(x, wy), wr, stroke);
+      canvas.drawCircle(Offset(x, wy), 4.5, thin);
     }
     final speed = Paint()
       ..color = PL.text.withValues(alpha: .6)
       ..strokeWidth = 2;
-    canvas.drawLine(const Offset(-40, 30), const Offset(60, 30), speed);
-    canvas.drawLine(const Offset(-20, 46), const Offset(40, 46), speed);
+    canvas.drawLine(const Offset(-40, 34), const Offset(20, 34), speed);
+    canvas.drawLine(const Offset(-24, 54), const Offset(28, 54), speed);
   }
 
   @override
