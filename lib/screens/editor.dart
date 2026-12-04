@@ -82,15 +82,12 @@ class EditorPage extends StatefulWidget {
     );
   }
 
-  /// A new model pre-filled from [data]: no photo, barcode, sale or
-  /// market check; today's date, In collection, next number.
+  /// A new model pre-filled from [data], with the same picture (photo
+  /// files are never deleted, so sharing them is safe). No barcode, sale
+  /// or market check; today's date, In collection, next number.
   static Map<String, dynamic> copyFields(Map<String, dynamic> data) =>
       Map<String, dynamic>.of(data)..removeWhere(
         (k, _) => const {
-          'img',
-          'thumb',
-          'imgUrl',
-          'thumbUrl',
           'barcode',
           'ord',
           'no',
@@ -647,11 +644,16 @@ class _EditorPageState extends State<EditorPage> {
     o['no'] = st.nextNo(sheet);
     o['tarih'] = todayStr();
     o['durum'] = 'Koleksiyon';
+    if (removePhoto) {
+      for (final k in ['imgUrl', 'thumbUrl', 'img', 'thumb']) {
+        o.remove(k);
+      }
+    }
     Navigator.of(context).pushReplacement(
       MaterialPageRoute(
         builder: (_) => StoreScope(
           store: st,
-          child: EditorPage(prefill: o),
+          child: EditorPage(prefill: o, photoPath: newPhoto),
         ),
       ),
     );
