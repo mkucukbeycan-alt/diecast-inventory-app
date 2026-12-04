@@ -1,6 +1,7 @@
 // Exchange rates and cost settings: add a day by hand, import a TCMB XML or
 // EVDS .xlsx file, delete the last row, change interest and stopaj.
 import 'package:file_picker/file_picker.dart';
+import 'package:http/http.dart' as http;
 import 'package:material_ui/material_ui.dart';
 
 import '../edit.dart';
@@ -141,6 +142,120 @@ class RateActions {
     }
     st.saveRates(have.values.toList());
     if (context.mounted) _snack(context, 'Imported: $add new, $chg updated.');
+  }
+
+  /// TCMB daily file for [day] (YYYY-MM-DD), or today's latest.
+  static Uri tcmbUrl(String? day) {
+    if (day == null) {
+      return Uri.parse('https://www.tcmb.gov.tr/kurlar/today.xml');
+    }
+    final y = day.substring(0, 4),
+        m = day.substring(5, 7),
+        d = day.substring(8);
+    return Uri.parse('https://www.tcmb.gov.tr/kurlar/$y$m/$d$m$y.xml');
+  }
+
+  /// Weekdays after the latest saved rate up to today (at most 60 days).
+  static List<String> missingDays(String? last, String today) {
+    final end = DateTime.parse(today);
+    var d = last == null
+        ? end
+        : DateTime.parse(last).add(const Duration(days: 1));
+    final earliest = end.subtract(const Duration(days: 60));
+    if (d.isBefore(earliest)) d = earliest;
+    String iso(DateTime x) =>
+        '${x.year}-${'${x.month}'.padLeft(2, '0')}-${'${x.day}'.padLeft(2, '0')}';
+    return [
+      for (; !d.isAfter(end); d = d.add(const Duration(days: 1)))
+        if (d.weekday <= 5) iso(d),
+    ];
+  }
+
+  /// Fetches TCMB efektif alış rates for the days since the latest saved one.
+  /// Only adds new days; never changes rates you already have.
+  static Future<void> fetch(BuildContext context, Store st) async {
+    final last = st.rates.isEmpty ? null : st.rates.last.date;
+    final days = missingDays(last, todayStr());
+    final progress = ValueNotifier<String>('Contacting TCMB…');
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => AlertDialog(
+        content: Row(
+          children: [
+            const SizedBox(
+              width: 24,
+              height: 24,
+              child: CircularProgressIndicator(strokeWidth: 2.5),
+            ),
+            const SizedBox(width: 16),
+            Expanded(
+              child: ValueListenableBuilder(
+                valueListenable: progress,
+                builder: (_, v, _) => Text(v),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    final got = <String, (double, double)>{};
+    var failed = 0;
+    var offline = false;
+    Future<void> one(Uri u) async {
+      try {
+        final r = await http
+            .get(u, headers: {'User-Agent': 'Mozilla/5.0 (Linux; Android 14)'})
+            .timeout(const Duration(seconds: 20));
+        if (r.statusCode == 404) return; // holiday, or not published yet
+        if (r.statusCode != 200) {
+          failed++;
+          return;
+        }
+        for (final (d, us, eu) in parseRateFile('x.xml', r.bodyBytes)) {
+          got[d] = (us, eu);
+        }
+      } catch (e) {
+        if ('$e'.contains('host lookup') || '$e'.contains('SocketException')) {
+          offline = true;
+        }
+        failed++;
+      }
+    }
+
+    for (var i = 0; i < days.length && !offline; i++) {
+      progress.value = 'Reading ${fmtD(days[i])} (${i + 1}/${days.length})…';
+      await one(tcmbUrl(days[i]));
+    }
+    if (!offline) {
+      progress.value = 'Reading today\'s rates…';
+      await one(tcmbUrl(null));
+    }
+    if (context.mounted) Navigator.of(context, rootNavigator: true).pop();
+    if (!context.mounted) return;
+    final have = {for (final r in st.rates) r.date: r};
+    final fresh = got.entries.where((e) => !have.containsKey(e.key)).toList()
+      ..sort((a, b) => a.key.compareTo(b.key));
+    if (offline && got.isEmpty) {
+      return _snack(context, 'No internet connection. Try again later.');
+    }
+    if (fresh.isEmpty) {
+      return _snack(
+        context,
+        failed > 0 && got.isEmpty
+            ? 'Could not reach TCMB right now. Try again later, or use Import rates.'
+            : 'Already up to date${last == null ? '' : ' (latest ${fmtD(last)})'}.',
+      );
+    }
+    for (final e in fresh) {
+      have[e.key] = Rate(e.key, e.value.$1, e.value.$2);
+    }
+    st.saveRates(have.values.toList());
+    final l = fresh.last;
+    _snack(
+      context,
+      'Added ${fresh.length} day${fresh.length == 1 ? '' : 's'}. Latest ${fmtD(l.key)}: USD ${nf(l.value.$1, 4)}, EUR ${nf(l.value.$2, 4)}.',
+    );
   }
 
   static Future<void> deleteLast(BuildContext context, Store st) async {

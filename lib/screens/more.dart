@@ -206,10 +206,15 @@ class _MorePageState extends State<MorePage> {
                     spacing: 8,
                     runSpacing: 4,
                     children: [
+                      FilledButton.icon(
+                        onPressed: () => RateActions.fetch(context, st),
+                        icon: const Icon(Icons.sync),
+                        label: const Text('Update from TCMB'),
+                      ),
                       FilledButton.tonalIcon(
                         onPressed: () => RateActions.import(context, st),
                         icon: const Icon(Icons.file_download_outlined),
-                        label: const Text('Import rates'),
+                        label: const Text('Import file'),
                       ),
                       OutlinedButton.icon(
                         onPressed: () => RateActions.add(context, st),
