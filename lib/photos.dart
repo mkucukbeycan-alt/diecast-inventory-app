@@ -1,11 +1,12 @@
 // Model photos: a 1600 px picture and a 240 px thumbnail, as in the web app,
 // uploaded to Firebase Storage under the user's folder.
-import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:firebase_storage/firebase_storage.dart';
 import 'package:flutter/foundation.dart' show compute;
 import 'package:image/image.dart' as im;
+
+import 'local_files.dart';
 
 (Uint8List, Uint8List) _resize(Uint8List bytes) {
   final src = im.decodeImage(bytes);
@@ -26,7 +27,7 @@ import 'package:image/image.dart' as im;
 
 /// Uploads the photo at [path] and returns (picture URL, thumbnail URL).
 Future<(String, String)> uploadPhoto(String uid, String path) async {
-  final (big, small) = await compute(_resize, await File(path).readAsBytes());
+  final (big, small) = await compute(_resize, await readLocal(path));
   final id = 'p${DateTime.now().millisecondsSinceEpoch}';
   final dir = FirebaseStorage.instance.ref('users/$uid/images');
   final meta = SettableMetadata(contentType: 'image/jpeg');

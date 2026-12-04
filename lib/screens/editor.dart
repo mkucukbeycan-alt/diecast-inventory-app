@@ -1,9 +1,11 @@
 // Add or edit a model. Same fields and rules as the web app's editor:
 // price can be a sum like 27*0,71 (kept as formula), the number follows the
 // category, and "I sold it" stores the sale on the same row.
-import 'dart:io';
 
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:cached_network_image_platform_interface/cached_network_image_platform_interface.dart'
+    show ImageRenderMethodForWeb;
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
@@ -13,6 +15,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../crop.dart';
 import '../edit.dart';
 import '../format.dart';
+import '../local_files.dart';
 import '../models.dart';
 import '../money.dart';
 import '../photos.dart';
@@ -319,11 +322,7 @@ class _EditorPageState extends State<EditorPage> {
             .get(Uri.parse(url))
             .timeout(const Duration(seconds: 30));
         if (r.statusCode != 200) throw Exception('HTTP ${r.statusCode}');
-        final f = File(
-          '${Directory.systemTemp.path}/saved_${DateTime.now().millisecondsSinceEpoch}.jpg',
-        );
-        await f.writeAsBytes(r.bodyBytes);
-        src = f.path;
+        src = await saveLocal(r.bodyBytes, 'saved.jpg');
       } catch (e) {
         messenger.showSnackBar(
           SnackBar(content: Text('Could not load the photo to crop: $e')),
@@ -429,13 +428,10 @@ class _EditorPageState extends State<EditorPage> {
         }
         bytes = r.bodyBytes;
       }
-      final f = File(
-        '${Directory.systemTemp.path}/web_${DateTime.now().millisecondsSinceEpoch}.img',
-      );
-      await f.writeAsBytes(bytes);
+      final saved = await saveLocal(Uint8List.fromList(bytes), 'web.jpg');
       if (!mounted) return;
       setState(() {
-        newPhoto = f.path;
+        newPhoto = saved;
         removePhoto = false;
       });
     } catch (e) {
@@ -679,7 +675,7 @@ class _EditorPageState extends State<EditorPage> {
           hint: hint,
           options: opts,
           onChanged: () => setState(() {}),
-          suffix: k == 'sku'
+          suffix: k == 'sku' && !kIsWeb
               ? IconButton(
                   tooltip: 'Read SKU from a photo',
                   icon: const Icon(Icons.photo_camera_outlined),
@@ -717,9 +713,14 @@ class _EditorPageState extends State<EditorPage> {
               height: 180,
               color: PL.surface,
               child: newPhoto != null
-                  ? Image.file(File(newPhoto!), fit: BoxFit.contain)
+                  ? localImage(newPhoto!, fit: BoxFit.contain)
                   : url.isNotEmpty
-                  ? CachedNetworkImage(imageUrl: url, fit: BoxFit.contain)
+                  ? CachedNetworkImage(
+                      imageRenderMethodForWeb:
+                          ImageRenderMethodForWeb.HtmlImage,
+                      imageUrl: url,
+                      fit: BoxFit.contain,
+                    )
                   : const Center(
                       child: Icon(
                         Icons.directions_car_outlined,
@@ -763,7 +764,7 @@ class _EditorPageState extends State<EditorPage> {
                 icon: const Icon(Icons.link),
                 label: const Text('Picture from link'),
               ),
-              if (newPhoto != null || url.isNotEmpty)
+              if (!kIsWeb && (newPhoto != null || url.isNotEmpty))
                 TextButton.icon(
                   onPressed: cropCurrent,
                   icon: const Icon(Icons.crop),

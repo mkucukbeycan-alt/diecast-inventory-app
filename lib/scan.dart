@@ -3,12 +3,14 @@
 // loose cars or boxes whose wording differs from the inventory.
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
+import 'dart:io' show SocketException;
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:google_mlkit_barcode_scanning/google_mlkit_barcode_scanning.dart';
 import 'package:google_mlkit_text_recognition/google_mlkit_text_recognition.dart';
 import 'package:http/http.dart' as http;
 
+import 'local_files.dart';
 import 'models.dart';
 
 class PhotoRead {
@@ -18,6 +20,7 @@ class PhotoRead {
 }
 
 Future<PhotoRead> readPhoto(String path) async {
+  if (kIsWeb) return const PhotoRead('', []); // no on-device reading
   final input = InputImage.fromFilePath(path);
   final tr = TextRecognizer(script: TextRecognitionScript.latin);
   final bs = BarcodeScanner();
@@ -257,7 +260,7 @@ Future<GeminiResult> askGemini(
   List<Item> items,
   Map<int, String> catLabels,
 ) async {
-  final bytes = await File(imagePath).readAsBytes();
+  final bytes = await readLocal(imagePath);
   final catalog = StringBuffer();
   for (final it in items) {
     catalog.writeln(
@@ -393,7 +396,7 @@ Future<Map<String, String>> geminiReadFields(
   Map<String, List<String>> examples,
   List<String> categories,
 ) async {
-  final bytes = await File(imagePath).readAsBytes();
+  final bytes = await readLocal(imagePath);
   final ex = StringBuffer();
   examples.forEach((k, v) => ex.writeln('$k: ${v.take(40).join(' | ')}'));
   final prompt =

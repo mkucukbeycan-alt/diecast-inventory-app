@@ -1,11 +1,11 @@
 // "Do I have it?" screen.
-import 'dart:io';
 
 import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../crop.dart';
 import '../filters.dart';
+import '../local_files.dart';
 import '../models.dart';
 import '../scan.dart';
 import '../store.dart';
@@ -204,7 +204,7 @@ class _ScanPageState extends State<ScanPage> {
           if (path != null)
             ClipRRect(
               borderRadius: BorderRadius.circular(16),
-              child: Image.file(File(path!), height: 200, fit: BoxFit.cover),
+              child: localImage(path!, height: 200, fit: BoxFit.cover),
             ),
           const SizedBox(height: 12),
           Row(

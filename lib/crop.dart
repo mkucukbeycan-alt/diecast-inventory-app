@@ -1,5 +1,6 @@
 // Crop a photo with the system cropper (uCrop on Android). Free-form box,
 // with rotate. Back/cancel keeps the photo as it was.
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:image_cropper/image_cropper.dart';
 import 'package:image_picker/image_picker.dart';
 
@@ -7,6 +8,7 @@ import 'theme.dart';
 
 /// The cropped file's path, or null when the person backs out.
 Future<String?> cropPhoto(String path) async {
+  if (kIsWeb) return null;
   try {
     final f = await ImageCropper().cropImage(
       sourcePath: path,

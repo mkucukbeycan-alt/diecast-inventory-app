@@ -1,5 +1,6 @@
 // More: exchange rates and settings, wish list, import, Gemini key, account.
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:package_info_plus/package_info_plus.dart';
@@ -65,7 +66,7 @@ class _MorePageState extends State<MorePage> {
     setState(() => progress = const ImportProgress('Reading file', 0, 1));
     WakelockPlus.enable().catchError((_) {});
     try {
-      final zip = f.path != null
+      final zip = !kIsWeb && f.path != null
           ? openZip(path: f.path)
           : openZip(bytes: await f.xFile.readAsBytes());
       final s = await importZip(st, zip, (p) {
@@ -206,11 +207,12 @@ class _MorePageState extends State<MorePage> {
                     spacing: 8,
                     runSpacing: 4,
                     children: [
-                      FilledButton.icon(
-                        onPressed: () => RateActions.fetch(context, st),
-                        icon: const Icon(Icons.sync),
-                        label: const Text('Update from TCMB'),
-                      ),
+                      if (!kIsWeb)
+                        FilledButton.icon(
+                          onPressed: () => RateActions.fetch(context, st),
+                          icon: const Icon(Icons.sync),
+                          label: const Text('Update from TCMB'),
+                        ),
                       FilledButton.tonalIcon(
                         onPressed: () => RateActions.import(context, st),
                         icon: const Icon(Icons.file_download_outlined),
@@ -334,28 +336,29 @@ class _MorePageState extends State<MorePage> {
                 subtitle: Text('${st.error}'),
               ),
             ),
-          Card(
-            child: Column(
-              children: [
-                ListTile(
-                  leading: const Icon(Icons.system_update_outlined),
-                  title: const Text('Check for updates'),
-                  subtitle: Text('This is version $version'),
-                  onTap: () => UpdateUi.check(context, st),
-                ),
-                if (st.ghToken.isNotEmpty)
+          if (!kIsWeb)
+            Card(
+              child: Column(
+                children: [
                   ListTile(
-                    dense: true,
-                    leading: const SizedBox(width: 24),
-                    title: const Text('Update token'),
-                    subtitle: const Text(
-                      'Set. Not needed once the repository is public.',
-                    ),
-                    onTap: () => UpdateUi.editToken(context, st),
+                    leading: const Icon(Icons.system_update_outlined),
+                    title: const Text('Check for updates'),
+                    subtitle: Text('This is version $version'),
+                    onTap: () => UpdateUi.check(context, st),
                   ),
-              ],
+                  if (st.ghToken.isNotEmpty)
+                    ListTile(
+                      dense: true,
+                      leading: const SizedBox(width: 24),
+                      title: const Text('Update token'),
+                      subtitle: const Text(
+                        'Set. Not needed once the repository is public.',
+                      ),
+                      onTap: () => UpdateUi.editToken(context, st),
+                    ),
+                ],
+              ),
             ),
-          ),
           const SizedBox(height: 12),
         ],
       ),

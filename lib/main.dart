@@ -1,7 +1,9 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:material_ui/material_ui.dart';
 
+import 'firebase_web.dart';
 import 'screens/costs.dart';
 import 'screens/models_list.dart';
 import 'screens/more.dart';
@@ -13,7 +15,7 @@ import 'theme.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await Firebase.initializeApp();
+  await Firebase.initializeApp(options: kIsWeb ? webFirebaseOptions : null);
   runApp(const DiecastApp());
 }
 
@@ -28,6 +30,16 @@ class DiecastApp extends StatelessWidget {
       themeMode: ThemeMode.dark,
       theme: PL.theme(),
       darkTheme: PL.theme(),
+      // On a wide screen (PC browser) keep pages to a readable width.
+      builder: (context, child) => ColoredBox(
+        color: PL.bg,
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 1100),
+            child: child,
+          ),
+        ),
+      ),
       home: const AuthGate(),
     );
   }
@@ -70,7 +82,11 @@ class _SignInPageState extends State<SignInPage> {
       err = null;
     });
     try {
-      await FirebaseAuth.instance.signInWithProvider(GoogleAuthProvider());
+      if (kIsWeb) {
+        await FirebaseAuth.instance.signInWithPopup(GoogleAuthProvider());
+      } else {
+        await FirebaseAuth.instance.signInWithProvider(GoogleAuthProvider());
+      }
     } catch (e) {
       setState(() => err = 'Sign-in failed: $e');
     } finally {
@@ -148,9 +164,11 @@ class _HomeShellState extends State<HomeShell> {
   void initState() {
     super.initState();
     // Look for a newer version once, a few seconds after start-up.
-    Future.delayed(const Duration(seconds: 5), () {
-      if (mounted) UpdateUi.quietCheck(context, store);
-    });
+    if (!kIsWeb) {
+      Future.delayed(const Duration(seconds: 5), () {
+        if (mounted) UpdateUi.quietCheck(context, store);
+      });
+    }
   }
 
   @override
@@ -189,16 +207,66 @@ class _HomeShellState extends State<HomeShell> {
     ];
     return StoreScope(
       store: store,
-      child: Scaffold(
-        body: IndexedStack(index: tab, children: pages),
-        bottomNavigationBar: _PitNav(
-          index: tab,
-          onTap: (i) => setState(() => tab = i),
-          onScan: () => ScanPage.start(context, store),
-        ),
+      child: LayoutBuilder(
+        builder: (context, box) => box.maxWidth >= 800
+            ? _wide(pages)
+            : Scaffold(
+                body: IndexedStack(index: tab, children: pages),
+                bottomNavigationBar: _PitNav(
+                  index: tab,
+                  onTap: (i) => setState(() => tab = i),
+                  onScan: () => ScanPage.start(context, store),
+                ),
+              ),
       ),
     );
   }
+
+  /// Side rail instead of the bottom bar, for a PC screen.
+  Widget _wide(List<Widget> pages) => Scaffold(
+    body: Row(
+      children: [
+        NavigationRail(
+          backgroundColor: PL.surface2,
+          selectedIndex: tab,
+          onDestinationSelected: (i) => setState(() => tab = i),
+          labelType: NavigationRailLabelType.all,
+          leading: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            child: FloatingActionButton(
+              tooltip: 'Do I have it?',
+              backgroundColor: PL.red,
+              foregroundColor: Colors.white,
+              onPressed: () => ScanPage.start(context, store),
+              child: const Icon(Icons.image_search),
+            ),
+          ),
+          destinations: const [
+            NavigationRailDestination(
+              icon: Icon(Icons.home_outlined),
+              label: Text('Overview'),
+            ),
+            NavigationRailDestination(
+              icon: Icon(Icons.view_list_outlined),
+              label: Text('Models'),
+            ),
+            NavigationRailDestination(
+              icon: Icon(Icons.bar_chart_outlined),
+              label: Text('Costs'),
+            ),
+            NavigationRailDestination(
+              icon: Icon(Icons.more_horiz),
+              label: Text('More'),
+            ),
+          ],
+        ),
+        const VerticalDivider(width: 1, color: PL.border),
+        Expanded(
+          child: IndexedStack(index: tab, children: pages),
+        ),
+      ],
+    ),
+  );
 }
 
 class _PitNav extends StatelessWidget {

@@ -1,6 +1,9 @@
 // Model page, read-only with an Edit button. Swipe left/right between models of the
 // list it was opened from. Cost lines are shown here, as agreed.
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:cached_network_image_platform_interface/cached_network_image_platform_interface.dart'
+    show ImageRenderMethodForWeb;
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -111,6 +114,7 @@ class _DetailBody extends StatelessWidget {
               child: AspectRatio(
                 aspectRatio: 4 / 3,
                 child: CachedNetworkImage(
+                  imageRenderMethodForWeb: ImageRenderMethodForWeb.HtmlImage,
                   imageUrl: url,
                   fit: BoxFit.contain,
                   placeholder: (_, _) =>
@@ -194,7 +198,11 @@ class _FullPhoto extends StatelessWidget {
     body: InteractiveViewer(
       maxScale: 6,
       child: Center(
-        child: CachedNetworkImage(imageUrl: url, fit: BoxFit.contain),
+        child: CachedNetworkImage(
+          imageRenderMethodForWeb: ImageRenderMethodForWeb.HtmlImage,
+          imageUrl: url,
+          fit: BoxFit.contain,
+        ),
       ),
     ),
   );
@@ -254,7 +262,7 @@ class _MarketBoxState extends State<_MarketBox> {
         Row(
           children: [
             Expanded(child: Text('Market price', style: t.titleMedium)),
-            if (st.geminiKey.isNotEmpty)
+            if (st.geminiKey.isNotEmpty && !kIsWeb)
               TextButton.icon(
                 onPressed: busy ? null : () => check(st),
                 icon: busy
