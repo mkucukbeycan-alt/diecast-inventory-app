@@ -52,4 +52,13 @@ void main() {
       isEmpty,
     );
   });
+
+  test('SKU candidates from a box underside', () {
+    final c = skuCandidates(
+      'Made in China 2024\nMGT 00654-L\n4897102011234\nTSM Model Ltd',
+      ['MGT00123', 'PGM-640101'],
+    );
+    expect(c.first, 'MGT00654-L');
+    expect(c, isNot(contains('4897102011234')));
+  });
 }

@@ -432,3 +432,53 @@ Future<Map<String, dynamic>> geminiText(String key, String prompt) async =>
         {'text': prompt},
       ]),
     );
+
+/// Likely SKUs in text read from the underside of a box, best first.
+/// [known] are the SKUs already in the inventory: their letter prefixes
+/// (MGT, PRB…) and lengths push look-alikes up the list.
+List<String> skuCandidates(String text, Iterable<String> known) {
+  final prefixes = <String>{};
+  final lengths = <int>{};
+  for (final k in known) {
+    final n = norm(k);
+    if (n.length < 4) continue;
+    lengths.add(n.length);
+    final p = RegExp(r'^[A-Z]+').firstMatch(n)?.group(0);
+    if (p != null && p.length >= 2) prefixes.add(p);
+  }
+  final scores = <String, int>{};
+  void add(String raw, int bonus) {
+    final t = raw
+        .toUpperCase()
+        .replaceAll(RegExp(r'^[^A-Z0-9]+|[^A-Z0-9]+$'), '')
+        .replaceAll(RegExp(r'[^A-Z0-9\-/.]'), '');
+    final n = norm(t);
+    if (n.length < 4 || n.length > 20) return;
+    if (!RegExp(r'\d').hasMatch(n)) return;
+    final letters = RegExp(r'[A-Z]').hasMatch(n);
+    if (!letters && (n.length < 5 || n.length >= 12)) return; // EAN digits
+    var s = bonus + (letters ? 20 : 0);
+    final p = RegExp(r'^[A-Z]+').firstMatch(n)?.group(0);
+    if (p != null && prefixes.contains(p)) s += 50;
+    if (lengths.contains(n.length)) s += 10;
+    if (RegExp(r'^\d{4}$').hasMatch(n)) s -= 30; // probably a year
+    final prev = scores[t];
+    if (prev == null || prev < s) scores[t] = s;
+  }
+
+  for (final line in text.split('\n')) {
+    final words = line.trim().split(RegExp(r'\s+'));
+    for (var i = 0; i < words.length; i++) {
+      add(words[i], 0);
+      // "MGT 00123" printed with a space.
+      if (i + 1 < words.length &&
+          RegExp(r'^[A-Za-z]{2,5}-?$').hasMatch(words[i]) &&
+          RegExp(r'^\d').hasMatch(words[i + 1])) {
+        add('${words[i]}${words[i + 1]}', 5);
+      }
+    }
+  }
+  final out = scores.keys.toList()
+    ..sort((a, b) => scores[b]!.compareTo(scores[a]!));
+  return out.take(8).toList();
+}

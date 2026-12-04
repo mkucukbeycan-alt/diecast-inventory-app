@@ -16,7 +16,7 @@ import '../format.dart';
 import '../models.dart';
 import '../money.dart';
 import '../photos.dart';
-import '../scan.dart' show norm;
+import '../scan.dart' show norm, readPhoto, skuCandidates;
 import '../store.dart';
 import '../theme.dart';
 
@@ -200,6 +200,90 @@ class _EditorPageState extends State<EditorPage> {
         removePhoto = false;
       });
     }
+  }
+
+  /// Read the SKU off a photo of the box (usually its underside).
+  Future<void> scanSku(Store st) async {
+    final src = await showModalBottomSheet<ImageSource>(
+      context: context,
+      builder: (c) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const ListTile(title: Text('Read SKU from a photo')),
+            ListTile(
+              leading: const Icon(Icons.photo_camera_outlined),
+              title: const Text('Take a photo'),
+              onTap: () => Navigator.pop(c, ImageSource.camera),
+            ),
+            ListTile(
+              leading: const Icon(Icons.photo_library_outlined),
+              title: const Text('Choose from gallery'),
+              onTap: () => Navigator.pop(c, ImageSource.gallery),
+            ),
+            const SizedBox(height: 12),
+          ],
+        ),
+      ),
+    );
+    if (src == null || !mounted) return;
+    final path = await pickAndCrop(src, max: 2400, quality: 92);
+    if (path == null || !mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    List<String> found;
+    try {
+      final r = await readPhoto(path);
+      found = skuCandidates(r.text, st.items.map((i) => i.sku));
+    } catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text('Could not read it: $e')));
+      return;
+    }
+    if (!mounted) return;
+    if (found.isEmpty) {
+      messenger.showSnackBar(
+        const SnackBar(
+          content: Text(
+            'No SKU found. Try again closer, or crop to just the code.',
+          ),
+        ),
+      );
+      return;
+    }
+    final me = widget.item?.id;
+    String? owner(String s) {
+      final n = norm(s);
+      for (final i in st.items) {
+        if (i.id != me && norm(i.sku) == n) {
+          return 'Already on No ${i.no}: ${[i.marka, i.model].where((x) => x.isNotEmpty).join(' ')}';
+        }
+      }
+      return null;
+    }
+
+    final pick = await showModalBottomSheet<String>(
+      context: context,
+      builder: (c) => SafeArea(
+        child: ListView(
+          shrinkWrap: true,
+          children: [
+            const ListTile(
+              title: Text('Which one is the SKU?'),
+              subtitle: Text('Tap to use it. You can still edit it after.'),
+            ),
+            for (final s in found)
+              ListTile(
+                leading: const Icon(Icons.qr_code_2),
+                title: Text(s),
+                subtitle: owner(s) == null ? null : Text(owner(s)!),
+                onTap: () => Navigator.pop(c, s),
+              ),
+            const SizedBox(height: 12),
+          ],
+        ),
+      ),
+    );
+    if (pick == null || !mounted) return;
+    setState(() => c['sku']!.text = pick);
   }
 
   /// Crop the new photo, or a copy of the saved one.
@@ -579,6 +663,13 @@ class _EditorPageState extends State<EditorPage> {
           hint: hint,
           options: opts,
           onChanged: () => setState(() {}),
+          suffix: k == 'sku'
+              ? IconButton(
+                  tooltip: 'Read SKU from a photo',
+                  icon: const Icon(Icons.photo_camera_outlined),
+                  onPressed: () => scanSku(st),
+                )
+              : null,
         ),
       );
     }
@@ -959,12 +1050,14 @@ class _SuggestField extends StatefulWidget {
   final String? hint;
   final List<String> options;
   final VoidCallback onChanged;
+  final Widget? suffix;
   const _SuggestField({
     required this.controller,
     required this.label,
     this.hint,
     required this.options,
     required this.onChanged,
+    this.suffix,
   });
   @override
   State<_SuggestField> createState() => _SuggestFieldState();
@@ -1005,6 +1098,7 @@ class _SuggestFieldState extends State<_SuggestField> {
         decoration: InputDecoration(
           labelText: widget.label,
           hintText: widget.hint,
+          suffixIcon: widget.suffix,
         ),
       ),
       optionsViewBuilder: (context, onSel, opts) => Align(
