@@ -123,7 +123,7 @@ Future<void> installUpdate(
     if (r.type != ResultType.done) {
       throw UpdateError(
         'Android did not open the installer (${r.message}). '
-        'Allow "Install unknown apps" for Diecast Inventory in the phone settings and try again.',
+        'Allow "Install unknown apps" for Diecast Garage in the phone settings and try again.',
       );
     }
   } finally {

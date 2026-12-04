@@ -25,7 +25,7 @@ class DiecastApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Diecast Inventory',
+      title: 'Diecast Garage',
       debugShowCheckedModeBanner: false,
       themeMode: ThemeMode.dark,
       theme: PL.theme(),
