@@ -205,6 +205,53 @@ class Store extends ChangeNotifier {
 
   void deleteWish(String id) => wishRef.doc(id).delete().catchError(_onError);
 
+  void saveCats(List<Cat> list) {
+    cats = List.of(list);
+    notifyListeners();
+    metaRef('cats')
+        .set({
+          'list': [
+            for (final c in list) {'id': c.id, 'label': c.label, 'xl': c.xl},
+          ],
+        })
+        .catchError(_onError);
+  }
+
+  /// Moves every model of category [from] to the end of [to] (numbered on
+  /// from there, in their old order) and drops [from] from the list.
+  void mergeCats(int from, int to) {
+    final moving = inSheet(from)
+      ..sort((a, b) {
+        final o = a.ord.compareTo(b.ord);
+        return o != 0
+            ? o
+            : (int.tryParse(a.no) ?? 0).compareTo(int.tryParse(b.no) ?? 0);
+      });
+    var no = nextNo(to);
+    var ord = nextOrd(to);
+    final b = <WriteBatch>[db.batch()];
+    var n = 0;
+    for (final it in moving) {
+      if (n == 400) {
+        b.add(db.batch());
+        n = 0;
+      }
+      b.last.set(itemsRef.doc(it.id), {
+        'sheet': to,
+        'no': no++,
+        'ord': ord++,
+      }, SetOptions(merge: true));
+      n++;
+    }
+    for (final x in b) {
+      x.commit().catchError(_onError);
+    }
+    saveCats([
+      for (final c in cats)
+        if (c.id != from) c,
+    ]);
+  }
+
   String catLabel(int id) => cats
       .firstWhere(
         (c) => c.id == id,

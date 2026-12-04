@@ -9,6 +9,7 @@ import '../format.dart';
 import '../importer.dart';
 import '../theme.dart';
 import '../store.dart';
+import 'categories.dart';
 import 'export_ui.dart';
 import 'rates.dart';
 import 'update_ui.dart';
@@ -230,6 +231,16 @@ class _MorePageState extends State<MorePage> {
                   ),
                 ],
               ),
+            ),
+          ),
+          Card(
+            child: ListTile(
+              leading: const Icon(Icons.folder_outlined, color: PL.blue),
+              title: const Text('Categories'),
+              subtitle: Text(
+                '${st.cats.length} categories. Add, rename, reorder or merge',
+              ),
+              onTap: () => CategoriesPage.open(context),
             ),
           ),
           Card(

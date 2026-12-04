@@ -49,6 +49,7 @@ class ModelsListPageState extends State<ModelsListPage> {
   Widget build(BuildContext context) {
     final st = StoreScope.of(context);
     final cs = Theme.of(context).colorScheme;
+    if (sheet != null && !st.cats.any((c) => c.id == sheet)) sheet = null;
     final base = sheet == null ? st.items : st.inSheet(sheet!);
     final list = applyAll(
       st,
