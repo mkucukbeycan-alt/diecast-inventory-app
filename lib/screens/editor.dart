@@ -82,6 +82,30 @@ class EditorPage extends StatefulWidget {
     );
   }
 
+  /// A new model pre-filled from [data]: no photo, barcode, sale or
+  /// market check; today's date, In collection, next number.
+  static Map<String, dynamic> copyFields(Map<String, dynamic> data) =>
+      Map<String, dynamic>.of(data)..removeWhere(
+        (k, _) => const {
+          'img',
+          'thumb',
+          'imgUrl',
+          'thumbUrl',
+          'barcode',
+          'ord',
+          'no',
+          'tarih',
+          'durum',
+          'satisTutar',
+          'satisPb',
+          'satisTarih',
+          'piyasa',
+        }.contains(k),
+      );
+
+  static Future<void> duplicateOf(BuildContext context, Item it) =>
+      addNew(context, values: copyFields(it.raw));
+
   static Future<void> edit(BuildContext context, Item it) {
     final st = StoreScope.of(context);
     return Navigator.of(context).push(
@@ -619,17 +643,7 @@ class _EditorPageState extends State<EditorPage> {
   }
 
   void duplicate(Store st) {
-    final o = read()
-      ..removeWhere(
-        (k, _) => const {
-          'img',
-          'thumb',
-          'imgUrl',
-          'thumbUrl',
-          'barcode',
-          'ord',
-        }.contains(k),
-      );
+    final o = EditorPage.copyFields(read());
     o['no'] = st.nextNo(sheet);
     o['tarih'] = todayStr();
     o['durum'] = 'Koleksiyon';

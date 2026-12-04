@@ -47,6 +47,12 @@ class _ModelDetailPageState extends State<ModelDetailPage> {
         ),
         actions: [
           IconButton(
+            tooltip: 'Duplicate',
+            icon: const Icon(Icons.copy_outlined),
+            onPressed: () =>
+                EditorPage.duplicateOf(context, live(widget.items[page])),
+          ),
+          IconButton(
             tooltip: 'Edit',
             icon: const Icon(Icons.edit_outlined),
             onPressed: () => EditorPage.edit(context, live(widget.items[page])),
