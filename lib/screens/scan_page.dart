@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../crop.dart';
 import '../filters.dart';
 import '../models.dart';
 import '../scan.dart';
@@ -80,19 +81,14 @@ class _ScanPageState extends State<ScanPage> {
   }
 
   Future<void> _pick(ImageSource src) async {
-    final x = await ImagePicker().pickImage(
-      source: src,
-      maxWidth: 1600,
-      maxHeight: 1600,
-      imageQuality: 85,
-    );
+    final x = await pickAndCrop(src, max: 1600, quality: 85);
     if (!mounted) return;
     if (x == null) {
       if (path == null) Navigator.pop(context);
       return;
     }
     setState(() {
-      path = x.path;
+      path = x;
       busy = true;
       read = null;
       local = [];
@@ -102,7 +98,7 @@ class _ScanPageState extends State<ScanPage> {
     });
     final st = StoreScope.of(context);
     try {
-      final r = await readPhoto(x.path);
+      final r = await readPhoto(x);
       if (!mounted) return;
       setState(() {
         read = r;

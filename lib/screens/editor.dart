@@ -10,6 +10,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../crop.dart';
 import '../edit.dart';
 import '../format.dart';
 import '../models.dart';
@@ -192,18 +193,45 @@ class _EditorPageState extends State<EditorPage> {
   }
 
   Future<void> pickPhoto(ImageSource src) async {
-    final f = await ImagePicker().pickImage(
-      source: src,
-      maxWidth: 2000,
-      maxHeight: 2000,
-      imageQuality: 90,
-    );
-    if (f != null) {
+    final f = await pickAndCrop(src);
+    if (f != null && mounted) {
       setState(() {
-        newPhoto = f.path;
+        newPhoto = f;
         removePhoto = false;
       });
     }
+  }
+
+  /// Crop the new photo, or a copy of the saved one.
+  Future<void> cropCurrent() async {
+    var src = newPhoto;
+    if (src == null) {
+      final url = removePhoto ? '' : '${x['imgUrl'] ?? x['thumbUrl'] ?? ''}';
+      if (url.isEmpty) return;
+      final messenger = ScaffoldMessenger.of(context);
+      try {
+        final r = await http
+            .get(Uri.parse(url))
+            .timeout(const Duration(seconds: 30));
+        if (r.statusCode != 200) throw Exception('HTTP ${r.statusCode}');
+        final f = File(
+          '${Directory.systemTemp.path}/saved_${DateTime.now().millisecondsSinceEpoch}.jpg',
+        );
+        await f.writeAsBytes(r.bodyBytes);
+        src = f.path;
+      } catch (e) {
+        messenger.showSnackBar(
+          SnackBar(content: Text('Could not load the photo to crop: $e')),
+        );
+        return;
+      }
+    }
+    final out = await cropPhoto(src);
+    if (out == null || !mounted) return;
+    setState(() {
+      newPhoto = out;
+      removePhoto = false;
+    });
   }
 
   /// Words for an image search: maker, SKU, brand, model, details, scale.
@@ -628,6 +656,12 @@ class _EditorPageState extends State<EditorPage> {
                 icon: const Icon(Icons.link),
                 label: const Text('Picture from link'),
               ),
+              if (newPhoto != null || url.isNotEmpty)
+                TextButton.icon(
+                  onPressed: cropCurrent,
+                  icon: const Icon(Icons.crop),
+                  label: const Text('Crop'),
+                ),
               if (newPhoto != null || url.isNotEmpty)
                 TextButton.icon(
                   onPressed: () => setState(() {

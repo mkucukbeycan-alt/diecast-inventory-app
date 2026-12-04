@@ -3,6 +3,7 @@
 import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../crop.dart';
 import '../scan.dart';
 import '../store.dart';
 import 'editor.dart';
@@ -41,14 +42,9 @@ class AddFromPhoto {
             ),
           );
       if (src == null) return;
-      final f = await ImagePicker().pickImage(
-        source: src,
-        maxWidth: 2000,
-        maxHeight: 2000,
-        imageQuality: 90,
-      );
+      final f = await pickAndCrop(src);
       if (f == null) return;
-      path = f.path;
+      path = f;
     }
     if (!context.mounted) return;
 
