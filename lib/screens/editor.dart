@@ -2,9 +2,6 @@
 // price can be a sum like 27*0,71 (kept as formula), the number follows the
 // category, and "I sold it" stores the sale on the same row.
 
-import 'package:cached_network_image/cached_network_image.dart';
-import 'package:cached_network_image_platform_interface/cached_network_image_platform_interface.dart'
-    show ImageRenderMethodForWeb;
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
@@ -12,6 +9,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../net_photo.dart';
 import '../crop.dart';
 import '../edit.dart';
 import '../format.dart';
@@ -715,12 +713,7 @@ class _EditorPageState extends State<EditorPage> {
               child: newPhoto != null
                   ? localImage(newPhoto!, fit: BoxFit.contain)
                   : url.isNotEmpty
-                  ? CachedNetworkImage(
-                      imageRenderMethodForWeb:
-                          ImageRenderMethodForWeb.HtmlImage,
-                      imageUrl: url,
-                      fit: BoxFit.contain,
-                    )
+                  ? NetPhoto(imageUrl: url, fit: BoxFit.contain)
                   : const Center(
                       child: Icon(
                         Icons.directions_car_outlined,

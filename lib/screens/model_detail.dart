@@ -1,12 +1,10 @@
 // Model page, read-only with an Edit button. Swipe left/right between models of the
 // list it was opened from. Cost lines are shown here, as agreed.
-import 'package:cached_network_image/cached_network_image.dart';
-import 'package:cached_network_image_platform_interface/cached_network_image_platform_interface.dart'
-    show ImageRenderMethodForWeb;
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../net_photo.dart';
 import '../format.dart';
 import '../market.dart';
 import '../models.dart';
@@ -113,8 +111,7 @@ class _DetailBody extends StatelessWidget {
               borderRadius: BorderRadius.circular(12),
               child: AspectRatio(
                 aspectRatio: 4 / 3,
-                child: CachedNetworkImage(
-                  imageRenderMethodForWeb: ImageRenderMethodForWeb.HtmlImage,
+                child: NetPhoto(
                   imageUrl: url,
                   fit: BoxFit.contain,
                   placeholder: (_, _) =>
@@ -198,11 +195,7 @@ class _FullPhoto extends StatelessWidget {
     body: InteractiveViewer(
       maxScale: 6,
       child: Center(
-        child: CachedNetworkImage(
-          imageRenderMethodForWeb: ImageRenderMethodForWeb.HtmlImage,
-          imageUrl: url,
-          fit: BoxFit.contain,
-        ),
+        child: NetPhoto(imageUrl: url, fit: BoxFit.contain),
       ),
     ),
   );

@@ -1,9 +1,7 @@
 // Opening screen, Pit Lane look: counts and breakdowns only, no money.
-import 'package:cached_network_image/cached_network_image.dart';
-import 'package:cached_network_image_platform_interface/cached_network_image_platform_interface.dart'
-    show ImageRenderMethodForWeb;
 import 'package:material_ui/material_ui.dart';
 
+import '../net_photo.dart';
 import '../filters.dart';
 import '../format.dart';
 import '../models.dart';
@@ -412,12 +410,7 @@ class _FreshCard extends StatelessWidget {
                           style: PL.display(22, color: PL.muted),
                         ),
                       )
-                    : CachedNetworkImage(
-                        imageRenderMethodForWeb:
-                            ImageRenderMethodForWeb.HtmlImage,
-                        imageUrl: url,
-                        fit: BoxFit.cover,
-                      ),
+                    : NetPhoto(imageUrl: url, fit: BoxFit.cover),
               ),
               Container(height: 3, color: PL.forCat(pos)),
               Padding(
