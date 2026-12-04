@@ -220,7 +220,17 @@ class Store extends ChangeNotifier {
   /// Moves every model of category [from] to the end of [to] (numbered on
   /// from there, in their old order) and drops [from] from the list.
   void mergeCats(int from, int to) {
-    final moving = inSheet(from)
+    moveItems(inSheet(from), to);
+    saveCats([
+      for (final c in cats)
+        if (c.id != from) c,
+    ]);
+  }
+
+  /// Moves [list] to the end of category [to], numbered on from its last
+  /// No, keeping their order. Models already in [to] stay as they are.
+  void moveItems(List<Item> list, int to) {
+    final moving = list.where((x) => x.sheet != to).toList()
       ..sort((a, b) {
         final o = a.ord.compareTo(b.ord);
         return o != 0
@@ -246,10 +256,6 @@ class Store extends ChangeNotifier {
     for (final x in b) {
       x.commit().catchError(_onError);
     }
-    saveCats([
-      for (final c in cats)
-        if (c.id != from) c,
-    ]);
   }
 
   String catLabel(int id) => cats

@@ -27,7 +27,7 @@ class CategoriesPage extends StatelessWidget {
     );
   }
 
-  Future<String?> _name(
+  static Future<String?> askName(
     BuildContext context,
     String title, [
     String initial = '',
@@ -58,22 +58,30 @@ class CategoriesPage extends StatelessWidget {
     );
   }
 
-  bool _taken(Store st, String name, [int? except]) => st.cats.any(
+  static bool _taken(Store st, String name, [int? except]) => st.cats.any(
     (c) =>
         c.id != except &&
         c.label.trim().toLowerCase() == name.trim().toLowerCase(),
   );
 
-  Future<void> _add(BuildContext context, Store st) async {
-    final n = await _name(context, 'New category');
-    if (n == null || n.isEmpty || !context.mounted) return;
-    if (_taken(st, n)) return _say(context, 'There is already a "$n".');
+  /// Asks for a name and adds the category; returns it, or null.
+  static Future<Cat?> addNew(BuildContext context, Store st) async {
+    final n = await askName(context, 'New category');
+    if (n == null || n.isEmpty || !context.mounted) return null;
+    if (_taken(st, n)) {
+      _say(context, 'There is already a "$n".');
+      return null;
+    }
     final id = st.cats.fold<int>(-1, (m, c) => c.id > m ? c.id : m) + 1;
-    st.saveCats([...st.cats, Cat(id, n, sheetName(n))]);
+    final c = Cat(id, n, sheetName(n));
+    st.saveCats([...st.cats, c]);
+    return c;
   }
 
+  Future<void> _add(BuildContext context, Store st) => addNew(context, st);
+
   Future<void> _rename(BuildContext context, Store st, Cat c) async {
-    final n = await _name(context, 'Rename category', c.label);
+    final n = await askName(context, 'Rename category', c.label);
     if (n == null || n.isEmpty || n == c.label || !context.mounted) return;
     if (_taken(st, n, c.id)) return _say(context, 'There is already a "$n".');
     st.saveCats([
@@ -137,7 +145,7 @@ class CategoriesPage extends StatelessWidget {
     st.saveCats(l);
   }
 
-  void _say(BuildContext context, String m) =>
+  static void _say(BuildContext context, String m) =>
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(m)));
 
   @override

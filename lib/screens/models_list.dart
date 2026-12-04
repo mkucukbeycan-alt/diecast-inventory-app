@@ -9,6 +9,7 @@ import '../store.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import 'add_photo.dart';
+import 'categories.dart';
 import 'editor.dart';
 
 class ModelsListPage extends StatefulWidget {
@@ -205,12 +206,24 @@ class ModelsListPageState extends State<ModelsListPage> {
               ),
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 2, 16, 2),
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: Text(
-                  'Showing ${list.length}',
-                  style: TextStyle(color: cs.outline, fontSize: 12),
-                ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      'Showing ${list.length}',
+                      style: TextStyle(color: cs.outline, fontSize: 12),
+                    ),
+                  ),
+                  if (list.isNotEmpty)
+                    TextButton.icon(
+                      style: TextButton.styleFrom(
+                        visualDensity: VisualDensity.compact,
+                      ),
+                      onPressed: () => _moveShown(st, list),
+                      icon: const Icon(Icons.drive_file_move_outline, size: 18),
+                      label: const Text('Move these'),
+                    ),
+                ],
               ),
             ),
             Expanded(
@@ -230,6 +243,78 @@ class ModelsListPageState extends State<ModelsListPage> {
         ),
       ),
     );
+  }
+
+  /// Moves the models now shown to another (or a new) category.
+  Future<void> _moveShown(Store st, List<Item> shown) async {
+    final list = List.of(shown);
+    final to = await showDialog<Object>(
+      context: context,
+      builder: (d) => SimpleDialog(
+        title: Text('Move these ${list.length} to…'),
+        children: [
+          for (final c in st.cats)
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(d, c),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 6),
+                child: Text(c.label, style: const TextStyle(fontSize: 16)),
+              ),
+            ),
+          SimpleDialogOption(
+            onPressed: () => Navigator.pop(d, 'new'),
+            child: const Padding(
+              padding: EdgeInsets.symmetric(vertical: 6),
+              child: Text(
+                '+ New category…',
+                style: TextStyle(fontSize: 16, color: PL.red),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+    if (to == null || !mounted) return;
+    Cat? cat = to is Cat ? to : null;
+    final isNew = to == 'new';
+    if (isNew) {
+      cat = await CategoriesPage.addNew(context, st);
+      if (cat == null || !mounted) return;
+    }
+    final n = list.where((x) => x.sheet != cat!.id).length;
+    if (n == 0) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('They are all in ${cat!.label} already.')),
+      );
+      return;
+    }
+    if (!isNew) {
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (d) => AlertDialog(
+          title: Text('Move $n models to ${cat!.label}?'),
+          content: const Text(
+            'They go to the end of that category and are numbered on from its last No.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(d, false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(d, true),
+              child: const Text('Move'),
+            ),
+          ],
+        ),
+      );
+      if (ok != true || !mounted) return;
+    }
+    st.moveItems(list, cat!.id);
+    setState(() => sheet = cat!.id);
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text('Moved $n models to ${cat.label}.')));
   }
 
   Future<void> _add(BuildContext context) async {
