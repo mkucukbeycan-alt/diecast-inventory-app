@@ -41,21 +41,20 @@ def get(path: str, key: str):
 def list_deposit_series(key: str) -> None:
     """Prints EVDS deposit-rate series codes, to check the codes in use."""
     cats = get("categories/type=json", key)
-    print("categories:", str(cats)[:1500])
     for c in cats if isinstance(cats, list) else []:
-        name = str(c.get("TOPIC_TITLE_TR") or c.get("TOPIC_TITLE_ENG") or "")
-        if "faiz" not in name.lower() and "interest" not in name.lower():
+        name = str(c.get("TOPIC_TITLE_ENG") or "")
+        if "INTEREST" not in name.upper():
             continue
-        cid = c.get("CATEGORY_ID")
+        cid = int(c.get("CATEGORY_ID"))
         print(f"# category {cid}: {name}")
         for g in get(f"datagroups/mode=2&code={cid}&type=json", key):
-            gname = str(g.get("DATAGROUP_NAME") or "")
+            gname = str(g.get("DATAGROUP_NAME_ENG") or g.get("DATAGROUP_NAME") or "")
             gcode = g.get("DATAGROUP_CODE")
             print(f"## {gcode}: {gname} ({g.get('FREQUENCY_STR', '')})")
-            if "mevduat" not in gname.lower():
+            if "DEPOSIT" not in gname.upper():
                 continue
             for sr in get(f"serieList/type=json&code={gcode}", key):
-                print(f"   {sr.get('SERIE_CODE')}: {sr.get('SERIE_NAME')}")
+                print(f"   {sr.get('SERIE_CODE')}: {sr.get('SERIE_NAME_ENG') or sr.get('SERIE_NAME')}")
 
 
 def month_key(tarih: str) -> str | None:
