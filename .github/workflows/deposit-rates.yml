@@ -26,6 +26,7 @@ jobs:
       - uses: actions/checkout@v5
       - name: Check the secret
         run: |
+          mkdir -p data
           if [ -z "$EVDS_API_KEY" ]; then echo "EVDS_API_KEY secret is missing" | tee data/last_run.log; else echo "key length ${#EVDS_API_KEY}" > data/last_run.log; fi
       - name: List EVDS deposit series (for checking codes)
         continue-on-error: true
@@ -37,6 +38,7 @@ jobs:
       - name: Commit results
         if: always()
         run: |
+          mkdir -p data
           if [ -n "$EVDS_API_KEY" ]; then
             python3 -c "import os,sys;k=os.environ['EVDS_API_KEY'];p='data/last_run.log';s=open(p).read().replace(k,'***');open(p,'w').write(s)"
           fi
