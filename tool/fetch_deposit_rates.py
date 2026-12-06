@@ -10,6 +10,7 @@ import json
 import os
 import re
 import sys
+import urllib.error
 import urllib.request
 
 BASE = "https://evds3.tcmb.gov.tr/igmevdsms-dis/"
@@ -88,9 +89,15 @@ def main() -> None:
     if not key:
         sys.exit("EVDS_API_KEY is not set")
     if "--list" in sys.argv:
-        return list_deposit_series(key)
+        try:
+            return list_deposit_series(key)
+        except urllib.error.HTTPError as e:
+            sys.exit(f"list failed: HTTP {e.code} {e.read()[:300]!r}")
     out = {"source": "TCMB EVDS, monthly average, % per year", "series": tl}
-    out["months"] = series_months(tl, key)
+    try:
+        out["months"] = series_months(tl, key)
+    except urllib.error.HTTPError as e:
+        sys.exit(f"{tl} failed: HTTP {e.code} {e.read()[:300]!r}")
     if not out["months"]:
         sys.exit(f"No data returned for {tl}")
     try:

@@ -2,6 +2,7 @@ name: Update deposit interest rates
 
 # Pulls TCMB monthly deposit rates from EVDS into data/deposit_rates.json.
 # The app reads that file; the EVDS key stays in the EVDS_API_KEY secret.
+# The run's output is saved to data/last_run.log (key removed).
 on:
   schedule:
     - cron: '17 6 */7 * *' # about weekly; TCMB publishes weekly figures
@@ -17,22 +18,29 @@ permissions:
 jobs:
   update:
     runs-on: ubuntu-latest
+    env:
+      EVDS_API_KEY: ${{ secrets.EVDS_API_KEY }}
+      SERIES: TP.TRY.MT02
+      SERIES_USD: TP.USD.MT02
     steps:
       - uses: actions/checkout@v5
+      - name: Check the secret
+        run: |
+          if [ -z "$EVDS_API_KEY" ]; then echo "EVDS_API_KEY secret is missing" | tee data/last_run.log; else echo "key length ${#EVDS_API_KEY}" > data/last_run.log; fi
       - name: List EVDS deposit series (for checking codes)
         continue-on-error: true
-        env:
-          EVDS_API_KEY: ${{ secrets.EVDS_API_KEY }}
-        run: python3 tool/fetch_deposit_rates.py --list
+        run: python3 tool/fetch_deposit_rates.py --list >> data/last_run.log 2>&1
       - name: Fetch from EVDS
-        env:
-          EVDS_API_KEY: ${{ secrets.EVDS_API_KEY }}
-          SERIES: TP.TRY.MT02
-          SERIES_USD: TP.USD.MT02
-        run: python3 tool/fetch_deposit_rates.py
-      - name: Commit if changed
         run: |
-          git add data/deposit_rates.json
+          set -o pipefail
+          python3 tool/fetch_deposit_rates.py 2>&1 | tee -a data/last_run.log
+      - name: Commit results
+        if: always()
+        run: |
+          if [ -n "$EVDS_API_KEY" ]; then
+            python3 -c "import os,sys;k=os.environ['EVDS_API_KEY'];p='data/last_run.log';s=open(p).read().replace(k,'***');open(p,'w').write(s)"
+          fi
+          git add data/
           if git diff --cached --quiet; then echo "No change"; exit 0; fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
