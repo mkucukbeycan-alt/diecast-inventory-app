@@ -52,17 +52,22 @@ class Settings {
     return '${n[int.parse(ym.substring(5, 7)) - 1]} ${ym.substring(2, 4)}';
   }
 
-  /// Sum of yearly-rate/365 over each day from [from] up to (not incl.) [to].
-  /// Months with no TCMB figure yet use the nearest month that has one.
-  double rateDays(String from, String to) => _rateDays(monthly, faiz, from, to);
+  /// Net deposit gain per 1 unit from [from] to [to], compounded monthly:
+  /// at each month end the balance (with that month's interest after
+  /// stopaj) rolls into the next month at the next month's rate.
+  /// Months with no TCMB figure yet use the nearest month that has one;
+  /// with no TCMB data at all, the fixed [faiz] is used.
+  double growth(String from, String to) =>
+      _growth(monthly, faiz, stopaj, from, to);
 
-  /// Like [rateDays] for USD deposits.
-  double rateDaysUsd(String from, String to) =>
-      _rateDays(monthlyUsd, 0, from, to);
+  /// Like [growth] for USD deposits.
+  double growthUsd(String from, String to) =>
+      _growth(monthlyUsd, 0, stopaj, from, to);
 
-  static double _rateDays(
+  static double _growth(
     Map<String, double> monthly,
     double faiz,
+    double stopaj,
     String from,
     String to,
   ) {
@@ -74,9 +79,9 @@ class Settings {
     var cur = d(from);
     final end = d(to);
     if (!end.isAfter(cur)) return 0;
-    if (monthly.isEmpty) return faiz * end.difference(cur).inDays / 365;
     final keys = monthly.keys.toList()..sort();
     double rateFor(String ym) {
+      if (monthly.isEmpty) return faiz;
       final r = monthly[ym];
       if (r != null) return r;
       // Latest month on or before ym (gaps, not-yet-published months);
@@ -88,15 +93,16 @@ class Settings {
       return monthly[best]!;
     }
 
-    var sum = 0.0;
+    var bal = 1.0;
     while (cur.isBefore(end)) {
       final next = DateTime.utc(cur.year, cur.month + 1, 1);
       final segEnd = next.isBefore(end) ? next : end;
       final ym = '${cur.year}-${cur.month.toString().padLeft(2, '0')}';
-      sum += rateFor(ym) * segEnd.difference(cur).inDays / 365;
+      final days = segEnd.difference(cur).inDays;
+      bal *= 1 + rateFor(ym) * days / 365 * (1 - stopaj);
       cur = segEnd;
     }
-    return sum;
+    return bal - 1;
   }
 }
 
@@ -165,13 +171,9 @@ class Money {
     }
     o.gun = days;
     final base = o.harc! > 0 ? o.harc! : 0.0;
-    o.mev = days == 0
-        ? 0
-        : base * settings.rateDays(it.tarih, end) * (1 - settings.stopaj);
+    o.mev = days == 0 ? 0 : base * settings.growth(it.tarih, end);
     final baseUsd = o.usd! > 0 ? o.usd! : 0.0;
-    o.mevUsd = days == 0
-        ? 0
-        : baseUsd * settings.rateDaysUsd(it.tarih, end) * (1 - settings.stopaj);
+    o.mevUsd = days == 0 ? 0 : baseUsd * settings.growthUsd(it.tarih, end);
     o.bUsd = o.usd! * c.usd;
     o.bTl = o.harc! + o.mev!;
     o.bTlUsd = o.bTl! / c.usd;

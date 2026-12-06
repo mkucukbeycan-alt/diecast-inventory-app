@@ -232,7 +232,7 @@ Uint8List buildWorkbook({
   final oz = _Sheet('Özet')..widths = [30, 12, 13, 14, 14, 16, 16, 16];
   oz.put('A1', txt('Özet', s: _S.bold));
   oz.put('A3', txt('Ayarlar', s: _S.bold));
-  oz.put('A4', txt('Mevduat faizi (yıllık, basit)'));
+  oz.put('A4', txt('Mevduat faizi (yıllık, aylık bileşik)'));
   oz.put('B4', num0(settings.faiz, _S.pct));
   oz.put('A5', txt('Stopaj'));
   oz.put('B5', num0(settings.stopaj, _S.pct));
