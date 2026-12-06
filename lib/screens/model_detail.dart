@@ -145,6 +145,8 @@ class _DetailBody extends StatelessWidget {
           line('Cost USD', usd2(c.usd)),
           line('Spent TL', tl(c.harc)),
           line('Deposit TL', '${tl(c.mev)}  (${c.gun} days)'),
+          if (c.mevUsd != null && c.mevUsd! > 0)
+            line('Deposit USD', usd2(c.mevUsd)),
           line('Today USD based', tl(c.bUsd)),
           line('Today TL based', tl(c.bTl)),
           if (c.min != null) line('Minimum asking', tl(c.min)),
