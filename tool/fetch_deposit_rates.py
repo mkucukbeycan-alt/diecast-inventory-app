@@ -40,7 +40,9 @@ def get(path: str, key: str):
 
 def list_deposit_series(key: str) -> None:
     """Prints EVDS deposit-rate series codes, to check the codes in use."""
-    for c in get("categories/type=json", key):
+    cats = get("categories/type=json", key)
+    print("categories:", str(cats)[:1500])
+    for c in cats if isinstance(cats, list) else []:
         name = str(c.get("TOPIC_TITLE_TR") or c.get("TOPIC_TITLE_ENG") or "")
         if "faiz" not in name.lower() and "interest" not in name.lower():
             continue
