@@ -31,6 +31,30 @@ def fetch(series: str, key: str, y0: int, y1: int) -> list:
         sys.exit(f"EVDS did not return JSON (check the key / series):\n{body[:500]}")
 
 
+def get(path: str, key: str):
+    req = urllib.request.Request(BASE + path, headers={"key": key, "User-Agent": "diecast-garage"})
+    with urllib.request.urlopen(req, timeout=60) as r:
+        return json.loads(r.read().decode("utf-8"))
+
+
+def list_deposit_series(key: str) -> None:
+    """Prints EVDS deposit-rate series codes, to check the codes in use."""
+    for c in get("categories/type=json", key):
+        name = str(c.get("TOPIC_TITLE_TR") or c.get("TOPIC_TITLE_ENG") or "")
+        if "faiz" not in name.lower() and "interest" not in name.lower():
+            continue
+        cid = c.get("CATEGORY_ID")
+        print(f"# category {cid}: {name}")
+        for g in get(f"datagroups/mode=2&code={cid}&type=json", key):
+            gname = str(g.get("DATAGROUP_NAME") or "")
+            gcode = g.get("DATAGROUP_CODE")
+            print(f"## {gcode}: {gname} ({g.get('FREQUENCY_STR', '')})")
+            if "mevduat" not in gname.lower():
+                continue
+            for sr in get(f"serieList/type=json&code={gcode}", key):
+                print(f"   {sr.get('SERIE_CODE')}: {sr.get('SERIE_NAME')}")
+
+
 def month_key(tarih: str) -> str | None:
     m = re.match(r"^(\d{4})-(\d{1,2})$", tarih) or None
     if m:
@@ -63,6 +87,8 @@ def main() -> None:
     key = os.environ.get("EVDS_API_KEY", "").strip()
     if not key:
         sys.exit("EVDS_API_KEY is not set")
+    if "--list" in sys.argv:
+        return list_deposit_series(key)
     out = {"source": "TCMB EVDS, monthly average, % per year", "series": tl}
     out["months"] = series_months(tl, key)
     if not out["months"]:
