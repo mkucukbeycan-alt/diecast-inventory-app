@@ -19,6 +19,7 @@ jobs:
         env:
           EVDS_API_KEY: ${{ secrets.EVDS_API_KEY }}
           SERIES: TP.TRY.MT02
+          SERIES_USD: TP.USD.MT02
         run: python3 tool/fetch_deposit_rates.py
       - name: Commit if changed
         run: |

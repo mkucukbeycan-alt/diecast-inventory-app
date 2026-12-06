@@ -277,15 +277,15 @@ class RateActions {
       if (r.statusCode != 200) return '';
       final parsed = parseDeposit(r.body);
       if (parsed == null) return '';
-      final (series, months) = parsed;
-      final old = st.settings.monthly;
-      final same =
-          old.length == months.length &&
-          months.entries.every((e) => old[e.key] == e.value);
-      if (same) return '';
-      st.saveDeposit(series, months);
-      final last = (months.keys.toList()..sort()).last;
-      return ' Deposit interest updated to ${fmtYm(last)}.';
+      bool same(Map<String, double> a, Map<String, double> b) =>
+          a.length == b.length && b.entries.every((e) => a[e.key] == e.value);
+      if (same(st.settings.monthly, parsed.months) &&
+          same(st.settings.monthlyUsd, parsed.usdMonths)) {
+        return '';
+      }
+      st.saveDeposit(parsed);
+      final all = [...parsed.months.keys, ...parsed.usdMonths.keys]..sort();
+      return ' Deposit interest updated to ${fmtYm(all.last)}.';
     } catch (_) {
       return '';
     }
@@ -336,7 +336,8 @@ class RateActions {
                 padding: const EdgeInsets.only(bottom: 8),
                 child: Text(
                   'Interest uses TCMB monthly deposit rates '
-                  '(${st.depositSeries}, ${st.settings.monthly.length} months). '
+                  '(TL ${st.depositSeries}, ${st.settings.monthly.length} months'
+                  '${st.settings.monthlyUsd.isEmpty ? '' : '; USD ${st.depositUsdSeries}, ${st.settings.monthlyUsd.length} months'}). '
                   'The rate below is only used if they are missing.',
                   style: Theme.of(d).textTheme.bodySmall,
                 ),

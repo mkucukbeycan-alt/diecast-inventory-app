@@ -30,7 +30,8 @@ class Store extends ChangeNotifier {
   List<Rate> rates = [];
   Settings settings = const Settings();
   Map<String, double> _monthly = const {}; // TCMB deposit rates by month
-  String depositSeries = '';
+  Map<String, double> _monthlyUsd = const {};
+  String depositSeries = '', depositUsdSeries = '';
   List<Cat> cats = List.of(defaultCats);
   bool itemsLoaded = false;
   String geminiKey = '';
@@ -86,6 +87,7 @@ class Store extends ChangeNotifier {
           faiz: (m['faiz'] as num?)?.toDouble() ?? .4,
           stopaj: (m['stopaj'] as num?)?.toDouble() ?? .12,
           monthly: _monthly,
+          monthlyUsd: _monthlyUsd,
         );
         notifyListeners();
       }, onError: _onError),
@@ -93,16 +95,20 @@ class Store extends ChangeNotifier {
     _subs.add(
       metaRef('deposit').snapshots().listen((d) {
         final m = d.data() ?? const {};
-        final months = (m['months'] as Map?) ?? const {};
-        depositSeries = '${m['series'] ?? ''}';
-        _monthly = {
-          for (final e in months.entries)
-            if (e.value is num) '${e.key}': (e.value as num).toDouble(),
+        Map<String, double> read(Object? x) => {
+          if (x is Map)
+            for (final e in x.entries)
+              if (e.value is num) '${e.key}': (e.value as num).toDouble(),
         };
+        depositSeries = '${m['series'] ?? ''}';
+        depositUsdSeries = '${m['usdSeries'] ?? ''}';
+        _monthly = read(m['months']);
+        _monthlyUsd = read(m['usdMonths']);
         settings = Settings(
           faiz: settings.faiz,
           stopaj: settings.stopaj,
           monthly: _monthly,
+          monthlyUsd: _monthlyUsd,
         );
         notifyListeners();
       }, onError: _onError),
@@ -213,10 +219,14 @@ class Store extends ChangeNotifier {
   }
 
   /// Saves TCMB monthly deposit rates ('YYYY-MM' -> yearly rate).
-  void saveDeposit(String series, Map<String, double> months) =>
-      metaRef('deposit')
-          .set({'series': series, 'months': months})
-          .catchError(_onError);
+  void saveDeposit(Deposit d) => metaRef('deposit')
+      .set({
+        'series': d.series,
+        'months': d.months,
+        'usdSeries': d.usdSeries,
+        'usdMonths': d.usdMonths,
+      })
+      .catchError(_onError);
 
   void saveSettings(double faiz, double stopaj) =>
       metaRef('settings')

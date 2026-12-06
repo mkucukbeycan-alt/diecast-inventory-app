@@ -17,7 +17,15 @@ class Settings {
   /// TCMB monthly average deposit rates, 'YYYY-MM' -> yearly rate (0.42).
   /// When present they replace [faiz]: each month earns its own rate.
   final Map<String, double> monthly;
-  const Settings({this.faiz = .4, this.stopaj = .12, this.monthly = const {}});
+
+  /// Same for USD deposits; no data means no USD interest.
+  final Map<String, double> monthlyUsd;
+  const Settings({
+    this.faiz = .4,
+    this.stopaj = .12,
+    this.monthly = const {},
+    this.monthlyUsd = const {},
+  });
 
   /// Short text for the screens, e.g. "interest TCMB monthly (Oct 26 42.1%)".
   String get interestLabel {
@@ -46,7 +54,18 @@ class Settings {
 
   /// Sum of yearly-rate/365 over each day from [from] up to (not incl.) [to].
   /// Months with no TCMB figure yet use the nearest month that has one.
-  double rateDays(String from, String to) {
+  double rateDays(String from, String to) => _rateDays(monthly, faiz, from, to);
+
+  /// Like [rateDays] for USD deposits.
+  double rateDaysUsd(String from, String to) =>
+      _rateDays(monthlyUsd, 0, from, to);
+
+  static double _rateDays(
+    Map<String, double> monthly,
+    double faiz,
+    String from,
+    String to,
+  ) {
     DateTime d(String s) => DateTime.utc(
       int.parse(s.substring(0, 4)),
       int.parse(s.substring(5, 7)),
@@ -91,6 +110,7 @@ class Cost {
   double? harc; // spent TL
   int? gun; // days since payment
   double? mev; // deposit interest TL foregone
+  double? mevUsd; // USD deposit interest foregone, in USD
   double? bUsd; // today value, USD based, in TL
   double? bTl; // today value, TL based (spent + interest)
   double? bTlUsd; // TL-based value converted to USD
@@ -148,6 +168,10 @@ class Money {
     o.mev = days == 0
         ? 0
         : base * settings.rateDays(it.tarih, end) * (1 - settings.stopaj);
+    final baseUsd = o.usd! > 0 ? o.usd! : 0.0;
+    o.mevUsd = days == 0
+        ? 0
+        : baseUsd * settings.rateDaysUsd(it.tarih, end) * (1 - settings.stopaj);
     o.bUsd = o.usd! * c.usd;
     o.bTl = o.harc! + o.mev!;
     o.bTlUsd = o.bTl! / c.usd;
@@ -169,6 +193,7 @@ class Money {
       s.usd += c.usd ?? 0;
       s.harc += c.harc ?? 0;
       s.mev += c.mev ?? 0;
+      s.mevUsd += c.mevUsd ?? 0;
       s.bUsd += c.bUsd ?? 0;
       s.bTl += c.bTl ?? 0;
       s.bTlUsd += c.bTlUsd ?? 0;
@@ -190,23 +215,36 @@ class Money {
 
 class Totals {
   int n = 0;
-  double usd = 0, harc = 0, mev = 0, bUsd = 0, bTl = 0, bTlUsd = 0;
+  double usd = 0, harc = 0, mev = 0, mevUsd = 0, bUsd = 0, bTl = 0, bTlUsd = 0;
   double soldCost = 0, soldFor = 0; // USD: what sold models cost and fetched
 }
 
+class Deposit {
+  final String series, usdSeries;
+  final Map<String, double> months, usdMonths;
+  const Deposit(this.series, this.months, this.usdSeries, this.usdMonths);
+}
+
 /// Reads data/deposit_rates.json: {"series": "TP.TRY.MT02",
-/// "months": {"2025-01": 47.12, ...}} with rates in percent.
-/// Returns the series and 'YYYY-MM' -> yearly rate as a fraction.
-(String, Map<String, double>)? parseDeposit(String body) {
+/// "months": {"2025-01": 47.12, ...}, "usd": {"series": ..., "months": ...}}
+/// with rates in percent. Returns 'YYYY-MM' -> yearly rate as a fraction.
+Deposit? parseDeposit(String body) {
   final j = jsonDecode(body);
-  if (j is! Map || j['months'] is! Map) return null;
-  final months = <String, double>{};
-  for (final e in (j['months'] as Map).entries) {
-    final k = '${e.key}';
-    if (e.value is num && RegExp(r'^\d{4}-\d{2}$').hasMatch(k)) {
-      months[k] = (e.value as num).toDouble() / 100;
-    }
-  }
-  if (months.isEmpty) return null;
-  return ('${j['series'] ?? ''}', months);
+  if (j is! Map) return null;
+  Map<String, double> read(Object? m) => {
+    if (m is Map)
+      for (final e in m.entries)
+        if (e.value is num && RegExp(r'^\d{4}-\d{2}$').hasMatch('${e.key}'))
+          '${e.key}': (e.value as num).toDouble() / 100,
+  };
+  final months = read(j['months']);
+  final u = j['usd'] is Map ? j['usd'] as Map : const {};
+  final usdMonths = read(u['months']);
+  if (months.isEmpty && usdMonths.isEmpty) return null;
+  return Deposit(
+    '${j['series'] ?? ''}',
+    months,
+    '${u['series'] ?? ''}',
+    usdMonths,
+  );
 }

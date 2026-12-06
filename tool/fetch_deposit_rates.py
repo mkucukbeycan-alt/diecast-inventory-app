@@ -44,11 +44,7 @@ def month_key(tarih: str) -> str | None:
     return None
 
 
-def main() -> None:
-    series = (sys.argv[1] if len(sys.argv) > 1 else os.environ.get("SERIES") or "TP.TRY.MT02").strip()
-    key = os.environ.get("EVDS_API_KEY", "").strip()
-    if not key:
-        sys.exit("EVDS_API_KEY is not set")
+def series_months(series: str, key: str) -> dict[str, float]:
     col = series.replace(".", "_")
     months: dict[str, float] = {}
     this_year = dt.date.today().year
@@ -58,14 +54,33 @@ def main() -> None:
             v = it.get(col)
             if k and v not in (None, ""):
                 months[k] = round(float(v), 4)
-    if not months:
-        sys.exit(f"No data returned for {series}")
-    out = {"series": series, "source": "TCMB EVDS, monthly average, % per year", "months": dict(sorted(months.items()))}
+    return dict(sorted(months.items()))
+
+
+def main() -> None:
+    tl = os.environ.get("SERIES") or "TP.TRY.MT02"
+    usd = os.environ.get("SERIES_USD") or "TP.USD.MT02"
+    key = os.environ.get("EVDS_API_KEY", "").strip()
+    if not key:
+        sys.exit("EVDS_API_KEY is not set")
+    out = {"source": "TCMB EVDS, monthly average, % per year", "series": tl}
+    out["months"] = series_months(tl, key)
+    if not out["months"]:
+        sys.exit(f"No data returned for {tl}")
+    try:
+        um = series_months(usd, key)
+    except (SystemExit, Exception) as e:  # keep TL even if the USD code is wrong
+        print(f"::warning::USD series {usd} failed: {e}")
+        um = {}
+    if um:
+        out["usd"] = {"series": usd, "months": um}
     with open(OUT, "w", encoding="utf-8") as f:
         json.dump(out, f, indent=1)
         f.write("\n")
-    last = max(months)
-    print(f"{series}: {len(months)} months, latest {last} = {months[last]}%")
+    for name, m in ((tl, out["months"]), (usd, um)):
+        if m:
+            last = max(m)
+            print(f"{name}: {len(m)} months, latest {last} = {m[last]}%")
 
 
 if __name__ == "__main__":

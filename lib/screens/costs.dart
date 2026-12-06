@@ -58,6 +58,8 @@ class CostsPage extends StatelessWidget {
                 _kv(context, 'Cost USD', usd(s.usd), big: true),
                 _kv(context, 'Spent TL', tl(s.harc)),
                 _kv(context, 'Deposit TL', tl(s.mev)),
+                if (st.settings.monthlyUsd.isNotEmpty)
+                  _kv(context, 'Deposit USD', usd(s.mevUsd)),
                 _kv(context, 'Today USD based', tl(s.bUsd)),
                 _kv(
                   context,
