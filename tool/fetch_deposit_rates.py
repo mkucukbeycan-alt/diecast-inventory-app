@@ -1,0 +1,72 @@
+"""Fetch TCMB monthly average deposit rates from EVDS into data/deposit_rates.json.
+
+Runs in GitHub Actions with the EVDS_API_KEY secret, so the key never goes
+into the app. The app reads the JSON from the repo's raw URL.
+
+  EVDS_API_KEY=... python3 tool/fetch_deposit_rates.py [SERIES]
+"""
+import datetime as dt
+import json
+import os
+import re
+import sys
+import urllib.request
+
+BASE = "https://evds3.tcmb.gov.tr/igmevdsms-dis/"
+START_YEAR = 2015
+OUT = os.path.join(os.path.dirname(__file__), "..", "data", "deposit_rates.json")
+
+
+def fetch(series: str, key: str, y0: int, y1: int) -> list:
+    url = (
+        f"{BASE}series={series}&startDate=01-01-{y0}&endDate=31-12-{y1}"
+        "&type=json&frequency=5&aggregationTypes=avg"
+    )
+    req = urllib.request.Request(url, headers={"key": key, "User-Agent": "diecast-garage"})
+    with urllib.request.urlopen(req, timeout=60) as r:
+        body = r.read().decode("utf-8")
+    try:
+        return json.loads(body).get("items", [])
+    except json.JSONDecodeError:
+        sys.exit(f"EVDS did not return JSON (check the key / series):\n{body[:500]}")
+
+
+def month_key(tarih: str) -> str | None:
+    m = re.match(r"^(\d{4})-(\d{1,2})$", tarih) or None
+    if m:
+        return f"{m[1]}-{int(m[2]):02d}"
+    m = re.match(r"^(\d{1,2})-(\d{4})$", tarih)
+    if m:
+        return f"{m[2]}-{int(m[1]):02d}"
+    m = re.match(r"^\d{1,2}-(\d{1,2})-(\d{4})$", tarih)
+    if m:
+        return f"{m[2]}-{int(m[1]):02d}"
+    return None
+
+
+def main() -> None:
+    series = (sys.argv[1] if len(sys.argv) > 1 else os.environ.get("SERIES") or "TP.TRY.MT02").strip()
+    key = os.environ.get("EVDS_API_KEY", "").strip()
+    if not key:
+        sys.exit("EVDS_API_KEY is not set")
+    col = series.replace(".", "_")
+    months: dict[str, float] = {}
+    this_year = dt.date.today().year
+    for y0 in range(START_YEAR, this_year + 1, 5):
+        for it in fetch(series, key, y0, min(y0 + 4, this_year)):
+            k = month_key(str(it.get("Tarih", "")))
+            v = it.get(col)
+            if k and v not in (None, ""):
+                months[k] = round(float(v), 4)
+    if not months:
+        sys.exit(f"No data returned for {series}")
+    out = {"series": series, "source": "TCMB EVDS, monthly average, % per year", "months": dict(sorted(months.items()))}
+    with open(OUT, "w", encoding="utf-8") as f:
+        json.dump(out, f, indent=1)
+        f.write("\n")
+    last = max(months)
+    print(f"{series}: {len(months)} months, latest {last} = {months[last]}%")
+
+
+if __name__ == "__main__":
+    main()

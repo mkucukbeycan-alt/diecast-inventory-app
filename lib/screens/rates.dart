@@ -231,16 +231,22 @@ class RateActions {
       progress.value = 'Reading today\'s rates…';
       await one(tcmbUrl(null));
     }
+    var dep = '';
+    if (!offline) {
+      progress.value = 'Reading deposit interest rates…';
+      dep = await fetchDeposit(st);
+    }
     if (context.mounted) Navigator.of(context, rootNavigator: true).pop();
     if (!context.mounted) return;
+    void snack(BuildContext c, String t) => _snack(c, t + dep);
     final have = {for (final r in st.rates) r.date: r};
     final fresh = got.entries.where((e) => !have.containsKey(e.key)).toList()
       ..sort((a, b) => a.key.compareTo(b.key));
     if (offline && got.isEmpty) {
-      return _snack(context, 'No internet connection. Try again later.');
+      return snack(context, 'No internet connection. Try again later.');
     }
     if (fresh.isEmpty) {
-      return _snack(
+      return snack(
         context,
         failed > 0 && got.isEmpty
             ? 'Could not reach TCMB right now. Try again later, or use Import rates.'
@@ -252,11 +258,41 @@ class RateActions {
     }
     st.saveRates(have.values.toList());
     final l = fresh.last;
-    _snack(
+    snack(
       context,
       'Added ${fresh.length} day${fresh.length == 1 ? '' : 's'}. Latest ${fmtD(l.key)}: USD ${nf(l.value.$1, 4)}, EUR ${nf(l.value.$2, 4)}.',
     );
   }
+
+  /// Monthly TCMB deposit rates, refreshed once a month by a GitHub job
+  /// (the EVDS key stays there). Returns a note for the snackbar.
+  static const depositUrl =
+      'https://raw.githubusercontent.com/mkucukbeycan-alt/diecast-inventory-app/main/data/deposit_rates.json';
+
+  static Future<String> fetchDeposit(Store st) async {
+    try {
+      final r = await http
+          .get(Uri.parse(depositUrl))
+          .timeout(const Duration(seconds: 20));
+      if (r.statusCode != 200) return '';
+      final parsed = parseDeposit(r.body);
+      if (parsed == null) return '';
+      final (series, months) = parsed;
+      final old = st.settings.monthly;
+      final same =
+          old.length == months.length &&
+          months.entries.every((e) => old[e.key] == e.value);
+      if (same) return '';
+      st.saveDeposit(series, months);
+      final last = (months.keys.toList()..sort()).last;
+      return ' Deposit interest updated to ${fmtYm(last)}.';
+    } catch (_) {
+      return '';
+    }
+  }
+
+  static String fmtYm(String ym) =>
+      '${ym.substring(5, 7)}.${ym.substring(0, 4)}';
 
   static Future<void> deleteLast(BuildContext context, Store st) async {
     if (st.rates.isEmpty) return;
@@ -295,6 +331,16 @@ class RateActions {
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
+            if (st.settings.monthly.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Text(
+                  'Interest uses TCMB monthly deposit rates '
+                  '(${st.depositSeries}, ${st.settings.monthly.length} months). '
+                  'The rate below is only used if they are missing.',
+                  style: Theme.of(d).textTheme.bodySmall,
+                ),
+              ),
             TextField(
               controller: f,
               keyboardType: const TextInputType.numberWithOptions(

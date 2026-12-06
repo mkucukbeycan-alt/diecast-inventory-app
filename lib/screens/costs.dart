@@ -76,7 +76,7 @@ class CostsPage extends StatelessWidget {
           Text('COSTS', style: PL.heading(26)),
           Text(
             'FX ${fmtD(m.current!.date)} · \$ ${nf(m.current!.usd, 2)} · € ${nf(m.current!.eur, 2)} · '
-            'interest ${(st.settings.faiz * 100).toStringAsFixed(0)}%, stopaj ${(st.settings.stopaj * 100).toStringAsFixed(0)}%',
+            '${st.settings.interestLabel}, stopaj ${(st.settings.stopaj * 100).toStringAsFixed(0)}%',
             style: t.bodySmall?.copyWith(color: cs.outline),
           ),
           const SizedBox(height: 8),

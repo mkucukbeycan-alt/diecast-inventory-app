@@ -76,4 +76,34 @@ void main() {
     expect(s.n, 1);
     expect(s.usd, 20);
   });
+
+  test('monthly TCMB rates: each month earns its own rate', () {
+    final mm = Money(
+      rates,
+      const Settings(stopaj: .1, monthly: {'2026-01': .365, '2026-02': .73}),
+      today: '2026-03-11',
+    );
+    final c = mm.calc(
+      Item('m', {'tutar': 1000, 'pb': 'TL', 'tarih': '2026-01-22'}),
+    );
+    // 10 days of Jan at 36.5%, 28 of Feb at 73%, 10 of Mar at Feb's rate.
+    final f = 10 * .365 / 365 + 28 * .73 / 365 + 10 * .73 / 365;
+    expect(c.gun, 48);
+    expect(c.mev, closeTo(1000 * f * .9, 1e-9));
+  });
+
+  test('months before the data use the first month', () {
+    const s = Settings(monthly: {'2026-02': .365});
+    expect(s.rateDays('2026-01-01', '2026-01-11'), closeTo(.01, 1e-12));
+    expect(s.rateDays('2026-01-11', '2026-01-11'), 0);
+  });
+
+  test('deposit file parses percent to fractions', () {
+    final p = parseDeposit(
+      '{"series":"TP.TRY.MT02","months":{"2026-01":40.5,"bad":1,"2026-02":"x"}}',
+    )!;
+    expect(p.$1, 'TP.TRY.MT02');
+    expect(p.$2, {'2026-01': .405});
+    expect(parseDeposit('{"months":{}}'), isNull);
+  });
 }

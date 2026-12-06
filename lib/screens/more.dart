@@ -199,7 +199,7 @@ class _MorePageState extends State<MorePage> {
                     ),
                   const SizedBox(height: 6),
                   Text(
-                    'Interest ${(st.settings.faiz * 100).toStringAsFixed(0)}% · stopaj ${(st.settings.stopaj * 100).toStringAsFixed(0)}%',
+                    '${st.settings.interestLabel} · stopaj ${(st.settings.stopaj * 100).toStringAsFixed(0)}%',
                     style: t.bodySmall,
                   ),
                   const SizedBox(height: 8),

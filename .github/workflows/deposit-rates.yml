@@ -1,0 +1,30 @@
+name: Update deposit interest rates
+
+# Pulls TCMB monthly deposit rates from EVDS into data/deposit_rates.json.
+# The app reads that file; the EVDS key stays in the EVDS_API_KEY secret.
+on:
+  schedule:
+    - cron: '17 6 */7 * *' # about weekly; TCMB publishes weekly figures
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Fetch from EVDS
+        env:
+          EVDS_API_KEY: ${{ secrets.EVDS_API_KEY }}
+          SERIES: TP.TRY.MT02
+        run: python3 tool/fetch_deposit_rates.py
+      - name: Commit if changed
+        run: |
+          git add data/deposit_rates.json
+          if git diff --cached --quiet; then echo "No change"; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Update deposit interest rates"
+          git push

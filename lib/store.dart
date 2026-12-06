@@ -29,6 +29,8 @@ class Store extends ChangeNotifier {
   List<Item> wish = [];
   List<Rate> rates = [];
   Settings settings = const Settings();
+  Map<String, double> _monthly = const {}; // TCMB deposit rates by month
+  String depositSeries = '';
   List<Cat> cats = List.of(defaultCats);
   bool itemsLoaded = false;
   String geminiKey = '';
@@ -83,6 +85,24 @@ class Store extends ChangeNotifier {
         settings = Settings(
           faiz: (m['faiz'] as num?)?.toDouble() ?? .4,
           stopaj: (m['stopaj'] as num?)?.toDouble() ?? .12,
+          monthly: _monthly,
+        );
+        notifyListeners();
+      }, onError: _onError),
+    );
+    _subs.add(
+      metaRef('deposit').snapshots().listen((d) {
+        final m = d.data() ?? const {};
+        final months = (m['months'] as Map?) ?? const {};
+        depositSeries = '${m['series'] ?? ''}';
+        _monthly = {
+          for (final e in months.entries)
+            if (e.value is num) '${e.key}': (e.value as num).toDouble(),
+        };
+        settings = Settings(
+          faiz: settings.faiz,
+          stopaj: settings.stopaj,
+          monthly: _monthly,
         );
         notifyListeners();
       }, onError: _onError),
@@ -191,6 +211,12 @@ class Store extends ChangeNotifier {
     ];
     metaRef('kur').set({'rows': rows}).catchError(_onError);
   }
+
+  /// Saves TCMB monthly deposit rates ('YYYY-MM' -> yearly rate).
+  void saveDeposit(String series, Map<String, double> months) =>
+      metaRef('deposit')
+          .set({'series': series, 'months': months})
+          .catchError(_onError);
 
   void saveSettings(double faiz, double stopaj) =>
       metaRef('settings')

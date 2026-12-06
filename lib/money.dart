@@ -1,4 +1,6 @@
 // Cost maths, the same rules as the Excel workbook and the web app.
+import 'dart:convert';
+
 import 'models.dart';
 
 /// One exchange-rate row: date (YYYY-MM-DD), USD efektif alış, EUR efektif alış.
@@ -12,7 +14,71 @@ class Rate {
 class Settings {
   final double faiz; // yearly deposit interest, e.g. 0.40
   final double stopaj; // withholding tax, e.g. 0.12
-  const Settings({this.faiz = .4, this.stopaj = .12});
+  /// TCMB monthly average deposit rates, 'YYYY-MM' -> yearly rate (0.42).
+  /// When present they replace [faiz]: each month earns its own rate.
+  final Map<String, double> monthly;
+  const Settings({this.faiz = .4, this.stopaj = .12, this.monthly = const {}});
+
+  /// Short text for the screens, e.g. "interest TCMB monthly (Oct 26 42.1%)".
+  String get interestLabel {
+    if (monthly.isEmpty) return 'interest ${(faiz * 100).toStringAsFixed(0)}%';
+    final last = (monthly.keys.toList()..sort()).last;
+    return 'interest TCMB monthly (${_mon(last)} ${(monthly[last]! * 100).toStringAsFixed(1)}%)';
+  }
+
+  static String _mon(String ym) {
+    const n = [
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
+    ];
+    return '${n[int.parse(ym.substring(5, 7)) - 1]} ${ym.substring(2, 4)}';
+  }
+
+  /// Sum of yearly-rate/365 over each day from [from] up to (not incl.) [to].
+  /// Months with no TCMB figure yet use the nearest month that has one.
+  double rateDays(String from, String to) {
+    DateTime d(String s) => DateTime.utc(
+      int.parse(s.substring(0, 4)),
+      int.parse(s.substring(5, 7)),
+      int.parse(s.substring(8, 10)),
+    );
+    var cur = d(from);
+    final end = d(to);
+    if (!end.isAfter(cur)) return 0;
+    if (monthly.isEmpty) return faiz * end.difference(cur).inDays / 365;
+    final keys = monthly.keys.toList()..sort();
+    double rateFor(String ym) {
+      final r = monthly[ym];
+      if (r != null) return r;
+      // Latest month on or before ym (gaps, not-yet-published months);
+      // the first month for dates before the data starts.
+      var best = keys.first;
+      for (final k in keys) {
+        if (k.compareTo(ym) <= 0) best = k;
+      }
+      return monthly[best]!;
+    }
+
+    var sum = 0.0;
+    while (cur.isBefore(end)) {
+      final next = DateTime.utc(cur.year, cur.month + 1, 1);
+      final segEnd = next.isBefore(end) ? next : end;
+      final ym = '${cur.year}-${cur.month.toString().padLeft(2, '0')}';
+      sum += rateFor(ym) * segEnd.difference(cur).inDays / 365;
+      cur = segEnd;
+    }
+    return sum;
+  }
 }
 
 String todayStr([DateTime? now]) {
@@ -79,7 +145,9 @@ class Money {
     }
     o.gun = days;
     final base = o.harc! > 0 ? o.harc! : 0.0;
-    o.mev = base * settings.faiz / 365 * days * (1 - settings.stopaj);
+    o.mev = days == 0
+        ? 0
+        : base * settings.rateDays(it.tarih, end) * (1 - settings.stopaj);
     o.bUsd = o.usd! * c.usd;
     o.bTl = o.harc! + o.mev!;
     o.bTlUsd = o.bTl! / c.usd;
@@ -124,4 +192,21 @@ class Totals {
   int n = 0;
   double usd = 0, harc = 0, mev = 0, bUsd = 0, bTl = 0, bTlUsd = 0;
   double soldCost = 0, soldFor = 0; // USD: what sold models cost and fetched
+}
+
+/// Reads data/deposit_rates.json: {"series": "TP.TRY.MT02",
+/// "months": {"2025-01": 47.12, ...}} with rates in percent.
+/// Returns the series and 'YYYY-MM' -> yearly rate as a fraction.
+(String, Map<String, double>)? parseDeposit(String body) {
+  final j = jsonDecode(body);
+  if (j is! Map || j['months'] is! Map) return null;
+  final months = <String, double>{};
+  for (final e in (j['months'] as Map).entries) {
+    final k = '${e.key}';
+    if (e.value is num && RegExp(r'^\d{4}-\d{2}$').hasMatch(k)) {
+      months[k] = (e.value as num).toDouble() / 100;
+    }
+  }
+  if (months.isEmpty) return null;
+  return ('${j['series'] ?? ''}', months);
 }
