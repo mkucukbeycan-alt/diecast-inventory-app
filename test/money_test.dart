@@ -33,7 +33,12 @@ void main() {
     expect(c.usd, closeTo(20, 1e-9));
     expect(c.harc, closeTo(840, 1e-9));
     expect(c.gun, 175);
-    expect(c.mev, closeTo(840 * .4 / 365 * 175 * .88, 1e-9));
+    // Compounded at each month end: Jun 10 -> Dec 2.
+    var g = 1.0;
+    for (final d in [21, 31, 31, 30, 31, 30, 1]) {
+      g *= 1 + .4 * d / 365 * .88;
+    }
+    expect(c.mev, closeTo(840 * (g - 1), 1e-9));
     expect(c.bUsd, closeTo(20 * 43, 1e-9));
   });
 
@@ -87,15 +92,19 @@ void main() {
       Item('m', {'tutar': 1000, 'pb': 'TL', 'tarih': '2026-01-22'}),
     );
     // 10 days of Jan at 36.5%, 28 of Feb at 73%, 10 of Mar at Feb's rate.
-    final f = 10 * .365 / 365 + 28 * .73 / 365 + 10 * .73 / 365;
+    final f =
+        (1 + 10 * .365 / 365 * .9) *
+            (1 + 28 * .73 / 365 * .9) *
+            (1 + 10 * .73 / 365 * .9) -
+        1;
     expect(c.gun, 48);
-    expect(c.mev, closeTo(1000 * f * .9, 1e-9));
+    expect(c.mev, closeTo(1000 * f, 1e-9));
   });
 
   test('months before the data use the first month', () {
     const s = Settings(monthly: {'2026-02': .365});
-    expect(s.rateDays('2026-01-01', '2026-01-11'), closeTo(.01, 1e-12));
-    expect(s.rateDays('2026-01-11', '2026-01-11'), 0);
+    expect(s.growth('2026-01-01', '2026-01-11'), closeTo(.01 * .88, 1e-12));
+    expect(s.growth('2026-01-11', '2026-01-11'), 0);
   });
 
   test('deposit file parses percent to fractions', () {

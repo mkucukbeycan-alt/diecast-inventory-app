@@ -26,7 +26,12 @@ void main() {
     });
     final c = m.calc(sold);
     expect(c.gun, 181);
-    expect(c.mev, closeTo(4000 * .4 / 365 * 181 * .88, 1e-6));
+    // Jan..Jun, compounded monthly, ending on the sale date.
+    var g = 1.0;
+    for (final d in [31, 28, 31, 30, 31, 30]) {
+      g *= 1 + .4 * d / 365 * .88;
+    }
+    expect(c.mev, closeTo(4000 * (g - 1), 1e-6));
     expect(c.saleUsd, closeTo(120, 1e-9)); // 6000 TL at 50
     expect(c.min, isNull);
   });
