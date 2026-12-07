@@ -219,14 +219,31 @@ class Store extends ChangeNotifier {
   }
 
   /// Saves TCMB monthly deposit rates ('YYYY-MM' -> yearly rate).
-  void saveDeposit(Deposit d) => metaRef('deposit')
-      .set({
-        'series': d.series,
-        'months': d.months,
-        'usdSeries': d.usdSeries,
-        'usdMonths': d.usdMonths,
-      })
-      .catchError(_onError);
+  /// Also updates the settings at once, so the screens don't wait for
+  /// Firestore to echo the write back.
+  Future<void> saveDeposit(Deposit d) {
+    _monthly = d.months;
+    _monthlyUsd = d.usdMonths;
+    depositSeries = d.series;
+    depositUsdSeries = d.usdSeries;
+    settings = Settings(
+      faiz: settings.faiz,
+      stopaj: settings.stopaj,
+      monthly: _monthly,
+      monthlyUsd: _monthlyUsd,
+    );
+    notifyListeners();
+    // Not awaited past the local write: offline, Firestore syncs later.
+    metaRef('deposit')
+        .set({
+          'series': d.series,
+          'months': d.months,
+          'usdSeries': d.usdSeries,
+          'usdMonths': d.usdMonths,
+        })
+        .catchError(_onError);
+    return Future.value();
+  }
 
   void saveSettings(double faiz, double stopaj) =>
       metaRef('settings')

@@ -1,5 +1,7 @@
 // Exchange rates and cost settings: add a day by hand, import a TCMB XML or
 // EVDS .xlsx file, delete the last row, change interest and stopaj.
+import 'dart:convert';
+
 import 'package:file_picker/file_picker.dart';
 import 'package:http/http.dart' as http;
 import 'package:material_ui/material_ui.dart';
@@ -231,14 +233,12 @@ class RateActions {
       progress.value = 'Reading today\'s rates…';
       await one(tcmbUrl(null));
     }
-    var dep = '';
-    if (!offline) {
-      progress.value = 'Reading deposit interest rates…';
-      dep = await fetchDeposit(st);
-    }
+    progress.value = 'Reading deposit interest rates…';
+    final dep = await fetchDeposit(st);
     if (context.mounted) Navigator.of(context, rootNavigator: true).pop();
     if (!context.mounted) return;
-    void snack(BuildContext c, String t) => _snack(c, t + dep);
+    void snack(BuildContext c, String t) =>
+        _snack(c, dep.isEmpty ? t : '$t\n$dep');
     final have = {for (final r in st.rates) r.date: r};
     final fresh = got.entries.where((e) => !have.containsKey(e.key)).toList()
       ..sort((a, b) => a.key.compareTo(b.key));
@@ -264,31 +264,60 @@ class RateActions {
     );
   }
 
-  /// Monthly TCMB deposit rates, refreshed once a month by a GitHub job
-  /// (the EVDS key stays there). Returns a note for the snackbar.
-  static const depositUrl =
-      'https://raw.githubusercontent.com/mkucukbeycan-alt/diecast-inventory-app/main/data/deposit_rates.json';
+  /// Monthly TCMB deposit rates, refreshed weekly by a GitHub job (the
+  /// EVDS key stays there). Read through the GitHub API, the same route the
+  /// update check uses, with the raw file as a second try.
+  static const _depositPath = 'data/deposit_rates.json';
+  static final depositUrls = [
+    Uri.parse(
+      'https://api.github.com/repos/mkucukbeycan-alt/diecast-inventory-app/contents/$_depositPath?ref=main',
+    ),
+    Uri.parse(
+      'https://raw.githubusercontent.com/mkucukbeycan-alt/diecast-inventory-app/main/$_depositPath',
+    ),
+  ];
 
+  /// Returns a line for the snackbar: what changed, or why it failed.
   static Future<String> fetchDeposit(Store st) async {
-    try {
-      final r = await http
-          .get(Uri.parse(depositUrl))
-          .timeout(const Duration(seconds: 20));
-      if (r.statusCode != 200) return '';
-      final parsed = parseDeposit(r.body);
-      if (parsed == null) return '';
-      bool same(Map<String, double> a, Map<String, double> b) =>
-          a.length == b.length && b.entries.every((e) => a[e.key] == e.value);
-      if (same(st.settings.monthly, parsed.months) &&
-          same(st.settings.monthlyUsd, parsed.usdMonths)) {
-        return '';
+    Deposit? parsed;
+    var why = '';
+    for (final u in depositUrls) {
+      try {
+        final r = await http
+            .get(
+              u,
+              headers: {
+                'Accept': 'application/vnd.github.raw',
+                'User-Agent': 'DiecastGarage',
+              },
+            )
+            .timeout(const Duration(seconds: 20));
+        if (r.statusCode != 200) {
+          why = 'HTTP ${r.statusCode}';
+          continue;
+        }
+        parsed = parseDeposit(utf8.decode(r.bodyBytes));
+        if (parsed != null) break;
+        why = 'unreadable file';
+      } catch (e) {
+        why = '$e'.split('\n').first;
+        if (why.length > 80) why = why.substring(0, 80);
       }
-      st.saveDeposit(parsed);
-      final all = [...parsed.months.keys, ...parsed.usdMonths.keys]..sort();
-      return ' Deposit interest updated to ${fmtYm(all.last)}.';
-    } catch (_) {
-      return '';
     }
+    if (parsed == null) return 'Deposit rates could not be loaded ($why).';
+    bool same(Map<String, double> a, Map<String, double> b) =>
+        a.length == b.length && b.entries.every((e) => a[e.key] == e.value);
+    final all = [...parsed.months.keys, ...parsed.usdMonths.keys]..sort();
+    if (same(st.settings.monthly, parsed.months) &&
+        same(st.settings.monthlyUsd, parsed.usdMonths)) {
+      return 'Deposit rates up to date (${fmtYm(all.last)}).';
+    }
+    try {
+      await st.saveDeposit(parsed);
+    } catch (e) {
+      return 'Deposit rates could not be saved (${'$e'.split('\n').first}).';
+    }
+    return 'Deposit rates loaded to ${fmtYm(all.last)}.';
   }
 
   static String fmtYm(String ym) =>
