@@ -67,10 +67,42 @@ Color statusColor(BuildContext context, String d) {
 
 class StatusChip extends StatelessWidget {
   final String durum;
-  const StatusChip(this.durum, {super.key});
+
+  /// Larger pill with a colour dot, for the model page header.
+  final bool large;
+  const StatusChip(this.durum, {super.key, this.large = false});
   @override
   Widget build(BuildContext context) {
     final c = statusColor(context, durum);
+    if (large) {
+      return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+        decoration: BoxDecoration(
+          color: c.withValues(alpha: .10),
+          border: Border.all(color: c.withValues(alpha: .6)),
+          borderRadius: BorderRadius.circular(20),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 8,
+              height: 8,
+              decoration: BoxDecoration(color: c, shape: BoxShape.circle),
+            ),
+            const SizedBox(width: 7),
+            Text(
+              statusLabel(durum),
+              style: TextStyle(
+                fontSize: 13,
+                color: c,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+        ),
+      );
+    }
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
       decoration: BoxDecoration(
