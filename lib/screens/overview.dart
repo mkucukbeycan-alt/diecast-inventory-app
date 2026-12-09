@@ -50,15 +50,21 @@ class _OverviewPageState extends State<OverviewPage> {
     final b = _breakdowns.firstWhere((x) => x[0] == hk);
     final key = b[0] as String, top = b[2] as int;
     final counts = <String, int>{};
+    var unset = 0;
     for (final it in own) {
       final v = filterValue(st, it, key);
-      final k = v.isEmpty ? 'Not set' : v;
-      counts[k] = (counts[k] ?? 0) + 1;
+      // Models with this field empty go into "others", not a line of their own.
+      if (v.isEmpty) {
+        unset++;
+        continue;
+      }
+      counts[v] = (counts[v] ?? 0) + 1;
     }
     final rows = counts.entries.toList()
       ..sort((a, b) => b.value.compareTo(a.value));
     final shown = rows.take(top).toList();
-    final rest = rows.skip(top).fold<int>(0, (a, r) => a + r.value);
+    final rest = rows.skip(top).fold<int>(0, (a, r) => a + r.value) + unset;
+    final restKinds = rows.length > top ? rows.length - top : 0;
     final mx = [
       ...shown.map((r) => r.value),
       rest,
@@ -358,10 +364,15 @@ class _OverviewPageState extends State<OverviewPage> {
                     shown[i].key,
                     shown[i].value,
                     barColor(shown[i].key, i),
-                    shown[i].key != 'Not set',
+                    true,
                   ),
                 if (rest > 0)
-                  bar('${rows.length - top} others', rest, PL.muted, false),
+                  bar(
+                    restKinds > 0 ? '$restKinds others' : 'Others',
+                    rest,
+                    PL.muted,
+                    false,
+                  ),
               ],
             ),
           ),
