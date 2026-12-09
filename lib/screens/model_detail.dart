@@ -217,10 +217,6 @@ class _DetailBody extends StatelessWidget {
   }
 }
 
-/// Scale as shown on screen: "1-64" is stored, "1:64" is shown.
-String scaleText(String s) =>
-    RegExp(r'^1-\d+$').hasMatch(s) ? s.replaceFirst('-', ':') : s;
-
 /// Name, status and the specification list.
 class _Info extends StatelessWidget {
   final Item item;

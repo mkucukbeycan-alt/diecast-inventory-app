@@ -1,6 +1,7 @@
 // Opening screen, Pit Lane look: counts and breakdowns only, no money.
 import 'package:material_ui/material_ui.dart';
 
+import '../components.dart';
 import '../net_photo.dart';
 import '../filters.dart';
 import '../format.dart';
@@ -78,13 +79,14 @@ class _OverviewPageState extends State<OverviewPage> {
       });
     final latest = recent.take(8).toList();
 
+    final wide = MediaQuery.sizeOf(context).width >= wideBreakpoint;
     Widget bar(String label, int c, Color color, bool tappable) {
       final row = Padding(
         padding: const EdgeInsets.symmetric(vertical: 5),
         child: Row(
           children: [
             SizedBox(
-              width: 128,
+              width: wide ? 220 : 128,
               child: Text(
                 label,
                 maxLines: 1,
@@ -124,27 +126,32 @@ class _OverviewPageState extends State<OverviewPage> {
       );
     }
 
+    final last30 = own.where((x) => x.tarih.compareTo(m30) >= 0).length;
+
     Widget stat(int v, String label, Color color, VoidCallback onTap) =>
         Expanded(
           child: Material(
             color: PL.surface,
             shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(14),
+              borderRadius: BorderRadius.circular(12),
               side: const BorderSide(color: PL.border),
             ),
             child: InkWell(
-              borderRadius: BorderRadius.circular(14),
+              borderRadius: BorderRadius.circular(12),
               onTap: onTap,
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(12, 10, 10, 10),
+                padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(nf(v), style: PL.display(30, color: color)),
-                    const SizedBox(height: 2),
+                    Text(
+                      nf(v),
+                      style: PL.display(wide ? 34 : 30, color: color),
+                    ),
+                    const SizedBox(height: 4),
                     Text(
                       label,
-                      style: const TextStyle(fontSize: 12, color: PL.muted),
+                      style: const TextStyle(fontSize: 12.5, color: PL.muted),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
@@ -155,18 +162,31 @@ class _OverviewPageState extends State<OverviewPage> {
           ),
         );
 
+    Widget sectionHead(String title, Widget? trailing) => Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Row(
+        children: [
+          Expanded(child: Text(title, style: PL.heading(wide ? 22 : 20))),
+          ?trailing,
+        ],
+      ),
+    );
+
     return SafeArea(
       child: ListView(
         padding: EdgeInsets.zero,
         children: [
-          const CheckeredStrip(),
           Padding(
-            padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+            padding: EdgeInsets.fromLTRB(20, wide ? 14 : 10, 20, 0),
+            child: const CheckeredStrip(cell: 5),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Row(
-                  crossAxisAlignment: CrossAxisAlignment.end,
+                  crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
                     Expanded(
                       child: Column(
@@ -177,17 +197,20 @@ class _OverviewPageState extends State<OverviewPage> {
                               children: [
                                 TextSpan(
                                   text: 'DIECAST ',
-                                  style: PL.display(34),
+                                  style: PL.display(wide ? 36 : 32),
                                 ),
                                 TextSpan(
                                   text: 'GARAGE',
-                                  style: PL.display(34, color: PL.red),
+                                  style: PL.display(
+                                    wide ? 36 : 32,
+                                    color: PL.red,
+                                  ),
                                 ),
                               ],
                             ),
                           ),
-                          const SizedBox(height: 4),
-                          if (fx != null)
+                          if (fx != null) ...[
+                            const SizedBox(height: 4),
                             Text(
                               'FX ${fmtD(fx.date)} · \$ ${nf(fx.usd, 2)} · € ${nf(fx.eur, 2)}',
                               style: const TextStyle(
@@ -195,15 +218,13 @@ class _OverviewPageState extends State<OverviewPage> {
                                 color: PL.muted,
                               ),
                             ),
+                          ],
                         ],
                       ),
                     ),
-                    IconButton.outlined(
+                    IconButton(
                       tooltip: 'Search',
-                      style: IconButton.styleFrom(
-                        side: const BorderSide(color: PL.border),
-                        backgroundColor: PL.surface,
-                      ),
+                      iconSize: 26,
                       icon: const Icon(Icons.search),
                       onPressed: () => widget.onOpenModels(
                         query: '',
@@ -214,80 +235,43 @@ class _OverviewPageState extends State<OverviewPage> {
                   ],
                 ),
                 const SizedBox(height: 14),
-                InkWell(
-                  borderRadius: BorderRadius.circular(18),
-                  onTap: () => widget.onOpenModels(chip: 'elde'),
-                  child: HeroBand(
-                    child: Stack(
-                      children: [
-                        const Positioned(
-                          right: -14,
-                          bottom: 10,
-                          child: CarArt(width: 275),
-                        ),
-                        Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 20),
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(nf(n), style: PL.display(64)),
-                              const SizedBox(height: 4),
-                              const Text(
-                                'MODELS IN HAND',
-                                style: TextStyle(
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w600,
-                                  letterSpacing: 1,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
+                _Banner(
+                  count: n,
+                  last30: last30,
+                  height: wide ? 170 : 150,
+                  onOpen: () => widget.onOpenModels(chip: 'elde'),
+                  onRecent: () =>
+                      widget.onOpenModels(chip: 'elde', sort: 'new'),
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: 10),
                 Row(
                   children: [
                     stat(
                       by('Satılacak'),
-                      'for sale',
+                      'For sale',
                       PL.yellow,
                       () => widget.onOpenModels(chip: 'satilacak'),
                     ),
-                    const SizedBox(width: 10),
+                    const SizedBox(width: 8),
                     stat(
                       by('Sarp Koleksiyon'),
                       "Sarp's",
                       PL.green,
                       () => widget.onOpenModels(chip: 'sarp'),
                     ),
-                    const SizedBox(width: 10),
-                    if (by('Ön Sipariş') > 0) ...[
-                      stat(
-                        by('Ön Sipariş'),
-                        'pre-ordered',
-                        const Color(0xFFF48FB1),
-                        () => widget.onOpenModels(chip: 'onsiparis'),
-                      ),
-                      const SizedBox(width: 10),
-                    ],
-                    if (by('Yolda') > 0) ...[
-                      stat(
-                        by('Yolda'),
-                        'on the way',
-                        const Color(0xFF4DD0E1),
-                        () => widget.onOpenModels(chip: 'yolda'),
-                      ),
-                      const SizedBox(width: 10),
-                    ],
+                    const SizedBox(width: 8),
                     stat(
-                      own.where((x) => x.tarih.compareTo(m30) >= 0).length,
-                      'last 30 days',
+                      by('Ön Sipariş'),
+                      'Pre-orders',
+                      PL.purple,
+                      () => widget.onOpenModels(chip: 'onsiparis'),
+                    ),
+                    const SizedBox(width: 8),
+                    stat(
+                      by('Yolda'),
+                      'In transit',
                       PL.blue,
-                      () => widget.onOpenModels(chip: 'elde', sort: 'new'),
+                      () => widget.onOpenModels(chip: 'yolda'),
                     ),
                   ],
                 ),
@@ -300,7 +284,39 @@ class _OverviewPageState extends State<OverviewPage> {
                       style: TextStyle(color: PL.muted),
                     ),
                   ),
-                const SizedBox(height: 20),
+                if (latest.isNotEmpty) ...[
+                  const SizedBox(height: 22),
+                  sectionHead(
+                    'FRESH IN THE GARAGE',
+                    TextButton(
+                      style: TextButton.styleFrom(foregroundColor: PL.muted),
+                      onPressed: () =>
+                          widget.onOpenModels(chip: 'elde', sort: 'new'),
+                      child: const Text('View all ›'),
+                    ),
+                  ),
+                  LayoutBuilder(
+                    builder: (context, box) {
+                      // Two cards per screen on a phone, fixed-size cards on
+                      // a wide screen.
+                      final w = wide ? 210.0 : (box.maxWidth - 10) / 2;
+                      return SizedBox(
+                        height: w * .75 + 70,
+                        child: ListView.separated(
+                          scrollDirection: Axis.horizontal,
+                          itemCount: latest.length,
+                          separatorBuilder: (_, _) => const SizedBox(width: 10),
+                          itemBuilder: (_, i) => _FreshCard(
+                            item: latest[i],
+                            all: latest,
+                            width: w,
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ],
+                const SizedBox(height: 22),
                 Row(
                   children: [
                     Expanded(
@@ -346,19 +362,6 @@ class _OverviewPageState extends State<OverviewPage> {
                   ),
                 if (rest > 0)
                   bar('${rows.length - top} others', rest, PL.muted, false),
-                const SizedBox(height: 20),
-                Text('FRESH IN THE GARAGE', style: PL.heading()),
-                const SizedBox(height: 8),
-                SizedBox(
-                  height: 172,
-                  child: ListView.separated(
-                    scrollDirection: Axis.horizontal,
-                    itemCount: latest.length,
-                    separatorBuilder: (_, _) => const SizedBox(width: 10),
-                    itemBuilder: (_, i) =>
-                        _FreshCard(item: latest[i], all: latest),
-                  ),
-                ),
               ],
             ),
           ),
@@ -368,22 +371,120 @@ class _OverviewPageState extends State<OverviewPage> {
   }
 }
 
+/// "Models in hand" banner: the count on a red panel, the Porsche
+/// silhouette on black beside it. Tapping opens the collection.
+class _Banner extends StatelessWidget {
+  final int count, last30;
+  final double height;
+  final VoidCallback onOpen, onRecent;
+  const _Banner({
+    required this.count,
+    required this.last30,
+    required this.height,
+    required this.onOpen,
+    required this.onRecent,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: PL.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: const BorderSide(color: PL.border),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onOpen,
+        child: SizedBox(
+          height: height,
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(
+                flex: height > 160 ? 34 : 52,
+                child: Container(
+                  color: PL.red,
+                  padding: const EdgeInsets.fromLTRB(18, 12, 12, 12),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
+                        child: Text(nf(count), style: PL.display(60)),
+                      ),
+                      const SizedBox(height: 6),
+                      const Text(
+                        'MODELS IN HAND',
+                        style: TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 1,
+                        ),
+                      ),
+                      if (last30 > 0) ...[
+                        const SizedBox(height: 4),
+                        GestureDetector(
+                          onTap: onRecent,
+                          child: Text(
+                            '+${nf(last30)} in the last 30 days',
+                            style: TextStyle(
+                              fontSize: 13,
+                              color: Colors.white.withValues(alpha: .85),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+              Container(width: 3, color: PL.redDark),
+              Expanded(
+                flex: height > 160 ? 66 : 48,
+                child: Container(
+                  color: Colors.black,
+                  alignment: Alignment.center,
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: CarArt(width: height * 1.5),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _FreshCard extends StatelessWidget {
   final Item item;
   final List<Item> all;
-  const _FreshCard({required this.item, required this.all});
+  final double width;
+  const _FreshCard({
+    required this.item,
+    required this.all,
+    required this.width,
+  });
 
   @override
   Widget build(BuildContext context) {
     final st = StoreScope.of(context);
-    final url = item.thumbUrl.isNotEmpty ? item.thumbUrl : item.imgUrl;
+    // The card is larger than a list thumbnail, so use the full photo.
+    final url = item.imgUrl.isNotEmpty ? item.imgUrl : item.thumbUrl;
     final pos = st.cats.indexWhere((c) => c.id == item.sheet);
+    final title = item.title.isNotEmpty ? item.title : item.detay;
     return SizedBox(
-      width: 150,
+      width: width,
       child: Material(
         color: PL.surface,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(12),
           side: const BorderSide(color: PL.border),
         ),
         clipBehavior: Clip.antiAlias,
@@ -400,41 +501,45 @@ class _FreshCard extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               SizedBox(
-                height: 96,
+                height: width * .75,
                 child: url.isEmpty
                     ? Container(
-                        color: PL.border,
+                        color: PL.surface2,
                         alignment: Alignment.center,
                         child: Text(
-                          item.scaleShort,
+                          scaleText(item.olcek),
                           style: PL.display(22, color: PL.muted),
                         ),
                       )
-                    : NetPhoto(imageUrl: url, fit: BoxFit.cover),
+                    : ColoredBox(
+                        color: Colors.white,
+                        child: NetPhoto(imageUrl: url, fit: BoxFit.contain),
+                      ),
               ),
-              Container(height: 3, color: PL.forCat(pos)),
+              Container(height: 2, color: PL.forCat(pos)),
               Padding(
-                padding: const EdgeInsets.fromLTRB(10, 7, 10, 0),
+                padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      item.title.isNotEmpty ? item.title : item.detay,
-                      maxLines: 2,
+                      title,
+                      maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
-                        fontSize: 12,
+                        fontSize: 15,
                         fontWeight: FontWeight.w700,
                       ),
                     ),
+                    const SizedBox(height: 3),
                     Text(
                       [
                         item.uretici,
-                        item.scaleShort,
+                        scaleText(item.olcek),
                       ].where((x) => x.isNotEmpty).join(' · '),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 11, color: PL.muted),
+                      style: const TextStyle(fontSize: 12.5, color: PL.muted),
                     ),
                   ],
                 ),
