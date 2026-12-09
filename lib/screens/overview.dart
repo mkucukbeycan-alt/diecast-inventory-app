@@ -64,7 +64,6 @@ class _OverviewPageState extends State<OverviewPage> {
       ..sort((a, b) => b.value.compareTo(a.value));
     final shown = rows.take(top).toList();
     final rest = rows.skip(top).fold<int>(0, (a, r) => a + r.value) + unset;
-    final restKinds = rows.length > top ? rows.length - top : 0;
     final mx = [
       ...shown.map((r) => r.value),
       rest,
@@ -366,13 +365,7 @@ class _OverviewPageState extends State<OverviewPage> {
                     barColor(shown[i].key, i),
                     true,
                   ),
-                if (rest > 0)
-                  bar(
-                    restKinds > 0 ? '$restKinds others' : 'Others',
-                    rest,
-                    PL.muted,
-                    false,
-                  ),
+                if (rest > 0) bar('Others', rest, PL.muted, false),
               ],
             ),
           ),
