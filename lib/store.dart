@@ -311,6 +311,25 @@ class Store extends ChangeNotifier {
     }
   }
 
+  /// Sets [field] on each model in [changes] (id -> new value).
+  void setField(String field, Map<String, String> changes) {
+    final b = <WriteBatch>[db.batch()];
+    var n = 0;
+    for (final e in changes.entries) {
+      if (n == 400) {
+        b.add(db.batch());
+        n = 0;
+      }
+      b.last.set(itemsRef.doc(e.key), {
+        field: e.value,
+      }, SetOptions(merge: true));
+      n++;
+    }
+    for (final x in b) {
+      x.commit().catchError(_onError);
+    }
+  }
+
   String catLabel(int id) => cats
       .firstWhere(
         (c) => c.id == id,

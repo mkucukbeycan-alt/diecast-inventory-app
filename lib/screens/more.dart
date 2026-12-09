@@ -9,6 +9,7 @@ import 'package:wakelock_plus/wakelock_plus.dart';
 import '../format.dart';
 import '../importer.dart';
 import '../theme.dart';
+import '../tidy.dart';
 import '../store.dart';
 import 'categories.dart';
 import 'export_ui.dart';
@@ -252,6 +253,14 @@ class _MorePageState extends State<MorePage> {
           ),
           Card(
             child: ListTile(
+              leading: const Icon(Icons.straighten, color: PL.yellow),
+              title: const Text('Tidy scales'),
+              subtitle: const Text('Make 1-64, 1/64 and - 1/64 - the same'),
+              onTap: () => _tidyScales(context, st),
+            ),
+          ),
+          Card(
+            child: ListTile(
               leading: const Icon(Icons.favorite_border, color: PL.red),
               title: const Text('Wish list'),
               subtitle: Text('${st.wish.length} models'),
@@ -364,4 +373,63 @@ class _MorePageState extends State<MorePage> {
       ),
     );
   }
+}
+
+/// Shows which scale values would change and how many models each touches,
+/// and changes them only after the user confirms.
+Future<void> _tidyScales(BuildContext context, Store st) async {
+  final fixes = scaleFixes(st.items.map((x) => x.olcek));
+  final byValue = <String, int>{};
+  final changes = <String, String>{};
+  for (final it in st.items) {
+    final to = fixes[it.olcek];
+    if (to == null) continue;
+    changes[it.id] = to;
+    byValue[it.olcek] = (byValue[it.olcek] ?? 0) + 1;
+  }
+  if (changes.isEmpty) {
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(const SnackBar(content: Text('All scales already match.')));
+    return;
+  }
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (d) => AlertDialog(
+      title: const Text('Tidy scales'),
+      content: SizedBox(
+        width: 360,
+        child: ListView(
+          shrinkWrap: true,
+          children: [
+            for (final e in byValue.entries)
+              ListTile(
+                dense: true,
+                contentPadding: EdgeInsets.zero,
+                title: Text('"${e.key}"  →  "${fixes[e.key]}"'),
+                trailing: Text(
+                  '${e.value} models',
+                  style: const TextStyle(color: PL.muted),
+                ),
+              ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(d, false),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(d, true),
+          child: Text('Change ${changes.length} models'),
+        ),
+      ],
+    ),
+  );
+  if (ok != true || !context.mounted) return;
+  st.setField('olcek', changes);
+  ScaffoldMessenger.of(
+    context,
+  ).showSnackBar(SnackBar(content: Text('${changes.length} models updated.')));
 }
