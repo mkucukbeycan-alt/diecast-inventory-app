@@ -665,6 +665,18 @@ class _EditorPageState extends State<EditorPage> {
 
     Widget field(String k, String label, {String? hint}) {
       final opts = k == 'sku' ? <String>[] : _values(st, k);
+      if (k == 'olcek' || k == 'malzeme') {
+        return Padding(
+          padding: const EdgeInsets.only(bottom: 10),
+          child: _PickField(
+            controller: c[k]!,
+            label: label,
+            options: opts,
+            counts: _counts(st, k),
+            onChanged: () => setState(() {}),
+          ),
+        );
+      }
       return Padding(
         padding: const EdgeInsets.only(bottom: 10),
         child: _SuggestField(
@@ -1034,12 +1046,156 @@ class _EditorPageState extends State<EditorPage> {
 
 /// Distinct values already used for [field], most used first.
 List<String> _values(Store st, String field) {
+  final n = _counts(st, field);
+  return n.keys.toList()..sort((a, b) => n[b]!.compareTo(n[a]!));
+}
+
+/// How many models use each value of [field].
+Map<String, int> _counts(Store st, String field) {
   final n = <String, int>{};
   for (final it in st.items) {
     final v = it.s(field);
     if (v.isNotEmpty) n[v] = (n[v] ?? 0) + 1;
   }
-  return n.keys.toList()..sort((a, b) => n[b]!.compareTo(n[a]!));
+  return n;
+}
+
+/// Field that picks from the values already used in the inventory, most
+/// used first, with "Add ..." at the bottom for a new value. Nothing extra
+/// is stored: a new value shows in the list once a model is saved with it.
+class _PickField extends StatelessWidget {
+  final TextEditingController controller;
+  final String label;
+  final List<String> options;
+  final Map<String, int> counts;
+  final VoidCallback onChanged;
+  const _PickField({
+    required this.controller,
+    required this.label,
+    required this.options,
+    required this.counts,
+    required this.onChanged,
+  });
+
+  void set(String v) {
+    controller.text = v;
+    onChanged();
+  }
+
+  Future<void> addNew(BuildContext context) async {
+    final ctl = TextEditingController();
+    final v = await showDialog<String>(
+      context: context,
+      builder: (d) => AlertDialog(
+        title: Text('Add ${label.toLowerCase()}'),
+        content: TextField(
+          controller: ctl,
+          autofocus: true,
+          textCapitalization: TextCapitalization.sentences,
+          decoration: InputDecoration(labelText: label),
+          onSubmitted: (x) => Navigator.pop(d, x),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(d),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(d, ctl.text),
+            child: const Text('Add'),
+          ),
+        ],
+      ),
+    );
+    if (v != null && v.trim().isNotEmpty) set(v.trim());
+  }
+
+  Future<void> open(BuildContext context) async {
+    final cur = controller.text.trim();
+    final pick = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (s) => SafeArea(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.of(s).size.height * .7,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+                child: Text(label.toUpperCase(), style: PL.heading(18)),
+              ),
+              Flexible(
+                child: ListView(
+                  shrinkWrap: true,
+                  children: [
+                    for (final o in options)
+                      ListTile(
+                        title: Text(o),
+                        trailing: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              '${counts[o] ?? 0}',
+                              style: const TextStyle(color: PL.muted),
+                            ),
+                            const SizedBox(width: 8),
+                            Icon(
+                              Icons.check,
+                              color: o == cur ? PL.red : Colors.transparent,
+                            ),
+                          ],
+                        ),
+                        onTap: () => Navigator.pop(s, o),
+                      ),
+                    if (cur.isNotEmpty)
+                      ListTile(
+                        leading: const Icon(Icons.close, color: PL.muted),
+                        title: const Text(
+                          'Clear',
+                          style: TextStyle(color: PL.muted),
+                        ),
+                        onTap: () => Navigator.pop(s, ''),
+                      ),
+                  ],
+                ),
+              ),
+              const Divider(height: 1),
+              ListTile(
+                leading: const Icon(Icons.add, color: PL.red),
+                title: Text('Add ${label.toLowerCase()}'),
+                onTap: () => Navigator.pop(s, '\u0000add'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (pick == null || !context.mounted) return;
+    if (pick == '\u0000add') {
+      await addNew(context);
+    } else {
+      set(pick);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => InkWell(
+    borderRadius: BorderRadius.circular(14),
+    onTap: () => open(context),
+    child: InputDecorator(
+      isEmpty: controller.text.trim().isEmpty,
+      decoration: InputDecoration(
+        labelText: label,
+        suffixIcon: const Icon(Icons.arrow_drop_down),
+      ),
+      child: Text(controller.text.trim()),
+    ),
+  );
 }
 
 Future<String?> _pickDate(BuildContext context, String current) async {
