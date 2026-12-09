@@ -7,6 +7,10 @@ import 'models.dart';
 import 'net_photo.dart';
 import 'theme.dart';
 
+/// Scale as shown on screen: "1-64" is stored, "1:64" is shown.
+String scaleText(String s) =>
+    RegExp(r'^1-\d+$').hasMatch(s) ? s.replaceFirst('-', ':') : s;
+
 /// Screens at least this wide get side-by-side layouts.
 const wideBreakpoint = 760.0;
 
