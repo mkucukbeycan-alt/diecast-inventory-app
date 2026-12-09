@@ -255,7 +255,7 @@ class _MorePageState extends State<MorePage> {
             child: ListTile(
               leading: const Icon(Icons.straighten, color: PL.yellow),
               title: const Text('Tidy scales'),
-              subtitle: const Text('Make 1-64, 1/64 and - 1/64 - the same'),
+              subtitle: const Text('Write every scale as - 1/64 -'),
               onTap: () => _tidyScales(context, st),
             ),
           ),
