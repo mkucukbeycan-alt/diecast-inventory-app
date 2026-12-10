@@ -1,5 +1,6 @@
 // Gallery helpers: sheets, dialogs, the album cover page, Gallery settings
 // and the "Seen in the Gallery" strip on the model page.
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:material_ui/material_ui.dart';
 
 import '../components.dart';
@@ -892,6 +893,41 @@ String _size(int b) => b >= 1 << 30
     ? '${(b / (1 << 30)).toStringAsFixed(1)} GB'
     : '${(b / (1 << 20)).toStringAsFixed(b < 10 << 20 ? 1 : 0)} MB';
 
+/// Reads the date taken of earlier uploads, with a progress dialog.
+Future<void> _readDates(BuildContext context) async {
+  final g = StoreScope.of(context).gallery;
+  final prog = ValueNotifier<(int, int)>((0, g.undated.length));
+  showDialog(
+    context: context,
+    barrierDismissible: false,
+    builder: (_) => AlertDialog(
+      content: ValueListenableBuilder<(int, int)>(
+        valueListenable: prog,
+        builder: (_, v, _) => Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text('Reading photo dates… ${v.$1} of ${v.$2}'),
+            const SizedBox(height: 12),
+            LinearProgressIndicator(value: v.$2 == 0 ? null : v.$1 / v.$2),
+          ],
+        ),
+      ),
+    ),
+  );
+  final found = await g.readDates(progress: (d, t) => prog.value = (d, t));
+  if (!context.mounted) return;
+  Navigator.of(context, rootNavigator: true).pop();
+  ScaffoldMessenger.of(context).showSnackBar(
+    SnackBar(
+      content: Text(
+        found == 0
+            ? 'No camera dates found; those photos keep the date added.'
+            : 'Found the date taken for ${_photos(found)}.',
+      ),
+    ),
+  );
+}
+
 class GallerySettingsPage extends StatelessWidget {
   const GallerySettingsPage({super.key});
 
@@ -939,6 +975,29 @@ class GallerySettingsPage extends StatelessWidget {
               ],
             ),
           ),
+          if (!kIsWeb && g.undated.isNotEmpty) ...[
+            const SizedBox(height: 14),
+            SectionCard(
+              title: 'Photo dates',
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Photos are sorted by the date they were taken. '
+                    '${_photos(g.undated.length)} added before this update '
+                    'still use the date added.',
+                    style: const TextStyle(color: PL.muted, fontSize: 13),
+                  ),
+                  const SizedBox(height: 10),
+                  FilledButton.icon(
+                    onPressed: () => _readDates(context),
+                    icon: const Icon(Icons.event_outlined),
+                    label: const Text('Read their dates'),
+                  ),
+                ],
+              ),
+            ),
+          ],
           const SizedBox(height: 14),
           SectionCard(
             title: 'Album order',

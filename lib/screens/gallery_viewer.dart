@@ -170,7 +170,9 @@ class _GalleryViewerState extends State<GalleryViewer> {
 
     final linked = [for (final id in p.models) ?itemById(st, id)];
     final meta = [
-      fmtD(_ymd(p.addedAt)),
+      p.taken > 0
+          ? 'Taken ${fmtD(_ymd(p.whenAt))}'
+          : 'Added ${fmtD(_ymd(p.addedAt))}',
       if (p.isModelPhoto) 'Model photo',
       if (p.albums.isNotEmpty)
         'in ${p.albums.length} album${p.albums.length == 1 ? '' : 's'}',
