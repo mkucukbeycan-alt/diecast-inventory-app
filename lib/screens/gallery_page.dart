@@ -653,7 +653,7 @@ class _GalleryPageState extends State<GalleryPage> with _Selecting {
                           ),
                         ),
                       ),
-                      if (!albumsView && photos.isNotEmpty)
+                      if (!albumsView)
                         ColsPicker(value: g.cols, onChanged: g.setCols),
                     ],
                   ),

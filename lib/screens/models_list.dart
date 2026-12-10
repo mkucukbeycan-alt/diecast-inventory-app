@@ -219,6 +219,18 @@ class ModelsListPageState extends State<ModelsListPage> {
                       style: TextButton.styleFrom(
                         visualDensity: VisualDensity.compact,
                       ),
+                      onPressed: () => _toGallery(st, list),
+                      icon: const Icon(
+                        Icons.add_photo_alternate_outlined,
+                        size: 18,
+                      ),
+                      label: const Text('To Gallery'),
+                    ),
+                  if (list.isNotEmpty)
+                    TextButton.icon(
+                      style: TextButton.styleFrom(
+                        visualDensity: VisualDensity.compact,
+                      ),
                       onPressed: () => _moveShown(st, list),
                       icon: const Icon(Icons.drive_file_move_outline, size: 18),
                       label: const Text('Move these'),
@@ -242,6 +254,58 @@ class ModelsListPageState extends State<ModelsListPage> {
           ],
         ),
       ),
+    );
+  }
+
+  /// Adds the photos of the models now shown to the Gallery (same files).
+  Future<void> _toGallery(Store st, List<Item> shown) async {
+    final g = st.gallery;
+    final withPic = shown.where((x) => x.hasPicture).toList();
+    final already = withPic.where((x) => g.modelPhotoEntry(x) != null).length;
+    final n = withPic.length - already;
+    final noPic = shown.length - withPic.length;
+    final notes = [
+      if (already > 0) '$already already in the Gallery',
+      if (noPic > 0) '$noPic without a photo',
+    ];
+    if (n == 0) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Nothing to add: ${notes.isEmpty ? 'no photos' : notes.join(', ')}.',
+          ),
+        ),
+      );
+      return;
+    }
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (d) => AlertDialog(
+        title: Text('Add $n model photo${n == 1 ? '' : 's'} to the Gallery?'),
+        content: Text(
+          [
+            'They use the same files as the model pages, so nothing is copied. '
+                'Removing them from the Gallery never deletes them from their '
+                'model pages.',
+            if (notes.isNotEmpty) 'Skipped: ${notes.join(', ')}.',
+          ].join('\n\n'),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(d, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(d, true),
+            child: const Text('Add'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    final added = g.addModelPhotos(withPic);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('$added model photos added to the Gallery.')),
     );
   }
 
