@@ -1,7 +1,11 @@
 // Gallery helpers: sheets, dialogs, the album cover page, Gallery settings
 // and the "Seen in the Gallery" strip on the model page.
 import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:http/http.dart' as http;
 import 'package:material_ui/material_ui.dart';
+
+import '../crop.dart';
+import '../local_files.dart';
 
 import '../components.dart';
 import '../gallery.dart';
@@ -209,6 +213,104 @@ Future<void> editCaption(BuildContext context, GPhoto p) async {
     ),
   );
   if (v != null) g.setCaption(p.id, v);
+}
+
+/// Crop or rotate a Gallery photo (phone). A model's own photo asks
+/// whether to update the model photo or save a separate Gallery copy.
+Future<void> cropGalleryPhoto(BuildContext context, GPhoto p) async {
+  final st = StoreScope.of(context);
+  final g = st.gallery;
+  final messenger = ScaffoldMessenger.of(context);
+  String src;
+  try {
+    final r = await http
+        .get(Uri.parse(p.url))
+        .timeout(const Duration(minutes: 2));
+    if (r.statusCode != 200) throw Exception('HTTP ${r.statusCode}');
+    src = await saveLocal(r.bodyBytes, 'gallery.jpg');
+  } catch (e) {
+    messenger.showSnackBar(
+      SnackBar(content: Text('Could not load the photo to crop: $e')),
+    );
+    return;
+  }
+  final out = await cropPhoto(src);
+  if (out == null || !context.mounted) return;
+
+  final model = p.isModelPhoto ? itemById(st, p.modelOf) : null;
+  var mode = 'replace';
+  if (model != null) {
+    final m = await showDialog<String>(
+      context: context,
+      builder: (d) => AlertDialog(
+        title: const Text('Save the edited photo'),
+        content: Text('This is the model photo of ${modelName(model)}.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(d),
+            child: const Text('Cancel'),
+          ),
+          OutlinedButton(
+            onPressed: () => Navigator.pop(d, 'copy'),
+            child: const Text('Separate Gallery photo'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(d, 'model'),
+            child: const Text('Update model photo too'),
+          ),
+        ],
+      ),
+    );
+    if (m == null || !context.mounted) return;
+    mode = m;
+  }
+
+  showDialog(
+    context: context,
+    barrierDismissible: false,
+    builder: (_) => const AlertDialog(
+      content: Row(
+        children: [
+          SizedBox(
+            width: 24,
+            height: 24,
+            child: CircularProgressIndicator(strokeWidth: 2.5),
+          ),
+          SizedBox(width: 16),
+          Expanded(child: Text('Saving the photo…')),
+        ],
+      ),
+    ),
+  );
+  String? err;
+  try {
+    if (mode == 'model') {
+      await g.updateModelPicture(p, model!, out);
+    } else {
+      final bytes = await readLocal(out);
+      if (mode == 'copy') {
+        await g.addEditedCopy(p, bytes);
+      } else {
+        await g.replacePicture(p, bytes);
+      }
+    }
+  } catch (e) {
+    err = 'Could not save the photo: $e';
+  }
+  if (!context.mounted) return;
+  Navigator.of(context, rootNavigator: true).pop();
+  messenger.showSnackBar(
+    SnackBar(
+      content: Text(
+        err ??
+            (mode == 'model'
+                ? 'Saved. The model page shows the new photo too.'
+                : mode == 'copy'
+                ? 'Saved as a separate Gallery photo.'
+                : 'Photo saved.'),
+      ),
+    ),
+  );
 }
 
 /// Tick albums for [photoIds]. Photos are linked, never copied.
