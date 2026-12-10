@@ -1,6 +1,7 @@
 // Full-screen Gallery viewer: swipe between photos, pinch or double-tap to
 // zoom, rotate for landscape. Shows the one-line caption and the models
 // linked to the photo. Tap the photo to hide or show the controls.
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -71,6 +72,8 @@ class _GalleryViewerState extends State<GalleryViewer> {
 
     final tools = <(IconData, String, VoidCallback, Color?)>[
       (Icons.notes, 'Caption', () => editCaption(context, p), null),
+      if (!kIsWeb)
+        (Icons.crop_rotate, 'Crop', () => cropGalleryPhoto(context, p), null),
       (
         Icons.photo_album_outlined,
         'Albums',

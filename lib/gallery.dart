@@ -23,6 +23,7 @@ import 'package:image_picker/image_picker.dart' show XFile;
 import 'package:material_ui/material_ui.dart';
 
 import 'models.dart';
+import 'photos.dart';
 import 'store.dart';
 
 List<String> _strs(Object? x) => [
@@ -320,21 +321,12 @@ class Gallery {
   /// still uses), which stays on its model page.
   void deletePhotos(Iterable<String> ids) {
     final list = [for (final id in ids) ?photo(id)];
-    final used = {
-      for (final it in st.items) ...[it.imgUrl, it.thumbUrl],
-    }..remove('');
     _batch(list.map((p) => p.id), (b, ref) => b.delete(ref));
     for (final p in list) {
       for (final a in albums.where((a) => a.cover == p.id)) {
         setCover(a.id, '');
       }
-      if (p.isModelPhoto) continue;
-      for (final u in {p.url, '${p.raw['thumbUrl'] ?? ''}'}) {
-        if (u.isEmpty || used.contains(u)) continue;
-        try {
-          FirebaseStorage.instance.refFromURL(u).delete().catchError((_) {});
-        } catch (_) {}
-      }
+      _deleteFiles(p);
     }
   }
 
@@ -463,6 +455,98 @@ class Gallery {
     return found;
   }
 
+  /// Stores one picture at full resolution plus a grid thumbnail and
+  /// returns the photo fields (url, thumbUrl, ratio, bytes, taken).
+  Future<Map<String, dynamic>> _put(
+    Uint8List bytes,
+    String fileName,
+    String id,
+  ) async {
+    final dir = FirebaseStorage.instance.ref('users/${st.uid}/images');
+    final thumb = await compute(_thumb, bytes);
+    final name = fileName.toLowerCase();
+    final ext = name.endsWith('.png')
+        ? 'png'
+        : name.endsWith('.webp')
+        ? 'webp'
+        : name.endsWith('.heic')
+        ? 'heic'
+        : 'jpg';
+    final type = ext == 'jpg' ? 'image/jpeg' : 'image/$ext';
+    final a = dir.child('$id.$ext');
+    await a
+        .putData(bytes, SettableMetadata(contentType: type))
+        .timeout(const Duration(minutes: 5));
+    String thumbUrl = '';
+    if (thumb != null) {
+      final t = dir.child('${id}_t.jpg');
+      await t
+          .putData(thumb.$1, SettableMetadata(contentType: 'image/jpeg'))
+          .timeout(const Duration(minutes: 1));
+      thumbUrl = await t.getDownloadURL();
+    }
+    return {
+      'url': await a.getDownloadURL(),
+      'thumbUrl': thumbUrl,
+      'ratio': ?thumb?.$2,
+      'taken': ?thumb?.$3,
+      'bytes': bytes.length,
+    };
+  }
+
+  void _deleteFiles(GPhoto p) {
+    if (p.isModelPhoto) return;
+    final used = {
+      for (final it in st.items) ...[it.imgUrl, it.thumbUrl],
+    }..remove('');
+    for (final u in {p.url, '${p.raw['thumbUrl'] ?? ''}'}) {
+      if (u.isEmpty || used.contains(u)) continue;
+      try {
+        FirebaseStorage.instance.refFromURL(u).delete().catchError((_) {});
+      } catch (_) {}
+    }
+  }
+
+  /// Replaces a Gallery photo's picture with an edited one (crop/rotate).
+  /// Albums, models, caption and dates stay; the old files are removed.
+  Future<void> replacePicture(GPhoto p, Uint8List bytes) async {
+    final stamp = DateTime.now().millisecondsSinceEpoch;
+    final put = await _put(bytes, 'edit.jpg', 'g${stamp}_e');
+    put.remove('taken'); // the edited file has no camera date; keep ours
+    await photosRef.doc(p.id).set(put, SetOptions(merge: true));
+    _deleteFiles(p);
+  }
+
+  /// Saves an edited copy as a separate Gallery photo with the same albums,
+  /// models, caption and date; the original stays as it is.
+  Future<void> addEditedCopy(GPhoto p, Uint8List bytes) async {
+    final stamp = DateTime.now().millisecondsSinceEpoch;
+    final put = await _put(bytes, 'edit.jpg', 'g${stamp}_c');
+    await photosRef.doc().set({
+      ...put,
+      'taken': p.when,
+      'added': stamp,
+      'caption': p.caption,
+      'albums': p.albums,
+      'models': p.models,
+    });
+  }
+
+  /// Edited model photo: becomes the model's own photo (same 1600 px
+  /// format as model photos) and this Gallery entry shows it too. Old
+  /// model files are kept, as everywhere in the app.
+  Future<void> updateModelPicture(GPhoto p, Item it, String path) async {
+    final (img, th) = await uploadPhoto(st.uid, path);
+    await st.itemsRef.doc(it.id).set({
+      'imgUrl': img,
+      'thumbUrl': th,
+    }, SetOptions(merge: true));
+    await photosRef.doc(p.id).set({
+      'url': img,
+      'thumbUrl': th,
+    }, SetOptions(merge: true));
+  }
+
   /// Uploads [files] at full resolution, each with a small thumbnail for
   /// the grid. Optionally puts them straight into [albumId].
   Future<void> uploadFiles(List<XFile> files, {String? albumId}) async {
@@ -470,40 +554,13 @@ class Gallery {
     var done = 0;
     String? err;
     upload.value = UploadState(0, files.length);
-    final dir = FirebaseStorage.instance.ref('users/${st.uid}/images');
     for (final f in files) {
       try {
         final bytes = await f.readAsBytes();
-        final thumb = await compute(_thumb, bytes);
         final stamp = DateTime.now().millisecondsSinceEpoch;
-        final id = 'g${stamp}_$done';
-        final name = f.name.toLowerCase();
-        final ext = name.endsWith('.png')
-            ? 'png'
-            : name.endsWith('.webp')
-            ? 'webp'
-            : name.endsWith('.heic')
-            ? 'heic'
-            : 'jpg';
-        final type = ext == 'jpg' ? 'image/jpeg' : 'image/$ext';
-        final a = dir.child('$id.$ext');
-        await a
-            .putData(bytes, SettableMetadata(contentType: type))
-            .timeout(const Duration(minutes: 5));
-        String thumbUrl = '';
-        if (thumb != null) {
-          final t = dir.child('${id}_t.jpg');
-          await t
-              .putData(thumb.$1, SettableMetadata(contentType: 'image/jpeg'))
-              .timeout(const Duration(minutes: 1));
-          thumbUrl = await t.getDownloadURL();
-        }
+        final put = await _put(bytes, f.name, 'g${stamp}_$done');
         await photosRef.doc().set({
-          'url': await a.getDownloadURL(),
-          'thumbUrl': thumbUrl,
-          'ratio': ?thumb?.$2,
-          'taken': ?thumb?.$3,
-          'bytes': bytes.length,
+          ...put,
           'added': stamp,
           'caption': '',
           'albums': [?albumId],
