@@ -16,6 +16,7 @@ import '../theme.dart';
 import '../store.dart';
 import '../widgets.dart';
 import 'editor.dart';
+import 'gallery_sheets.dart';
 
 class ModelDetailPage extends StatefulWidget {
   final List<Item> items;
@@ -162,13 +163,16 @@ class _DetailBody extends StatelessWidget {
                 children: [
                   Expanded(
                     flex: 54,
-                    child: ModelPhotoPanel(
-                      item: it,
-                      height: ((box.maxWidth - 2 * pad) * .54 * .72).clamp(
-                        300.0,
-                        460.0,
+                    child: _withGalleryButton(
+                      it,
+                      ModelPhotoPanel(
+                        item: it,
+                        height: ((box.maxWidth - 2 * pad) * .54 * .72).clamp(
+                          300.0,
+                          460.0,
+                        ),
+                        onOpen: it.hasPicture ? () => openPhoto(context) : null,
                       ),
-                      onOpen: it.hasPicture ? () => openPhoto(context) : null,
                     ),
                   ),
                   const SizedBox(width: 24),
@@ -178,13 +182,16 @@ class _DetailBody extends StatelessWidget {
             : Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  ModelPhotoPanel(
-                    item: it,
-                    height: ((box.maxWidth - 2 * pad) * .75).clamp(
-                      180.0,
-                      300.0,
+                  _withGalleryButton(
+                    it,
+                    ModelPhotoPanel(
+                      item: it,
+                      height: ((box.maxWidth - 2 * pad) * .75).clamp(
+                        180.0,
+                        300.0,
+                      ),
+                      onOpen: it.hasPicture ? () => openPhoto(context) : null,
                     ),
-                    onOpen: it.hasPicture ? () => openPhoto(context) : null,
                   ),
                   const SizedBox(height: 14),
                   info,
@@ -216,6 +223,16 @@ class _DetailBody extends StatelessWidget {
     );
   }
 }
+
+/// The model photo with an "Add to Gallery" button on it.
+Widget _withGalleryButton(Item it, Widget panel) => it.hasPicture
+    ? Stack(
+        children: [
+          panel,
+          Positioned(left: 10, bottom: 10, child: AddToGalleryButton(item: it)),
+        ],
+      )
+    : panel;
 
 /// Name, status and the specification list.
 class _Info extends StatelessWidget {
@@ -284,6 +301,7 @@ class _Info extends StatelessWidget {
         const SizedBox(height: 12),
         StatusChip(it.durum, large: true),
         SizedBox(height: wide ? 18 : 12),
+        SeenInGallery(item: it),
         Container(
           padding: const EdgeInsets.fromLTRB(14, 4, 14, 6),
           decoration: BoxDecoration(

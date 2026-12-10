@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'firebase_web.dart';
 import 'screens/costs.dart';
+import 'screens/gallery_page.dart';
 import 'screens/models_list.dart';
 import 'screens/more.dart';
 import 'screens/overview.dart';
@@ -202,6 +203,7 @@ class _HomeShellState extends State<HomeShell> {
     final pages = [
       OverviewPage(onOpenModels: openModels),
       ModelsListPage(key: listKey),
+      const GalleryPage(),
       const CostsPage(),
       const MorePage(),
     ];
@@ -249,6 +251,10 @@ class _HomeShellState extends State<HomeShell> {
             NavigationRailDestination(
               icon: Icon(Icons.view_list_outlined),
               label: Text('Models'),
+            ),
+            NavigationRailDestination(
+              icon: Icon(Icons.photo_library_outlined),
+              label: Text('Gallery'),
             ),
             NavigationRailDestination(
               icon: Icon(Icons.bar_chart_outlined),
@@ -322,7 +328,9 @@ class _PitNav extends StatelessWidget {
             children: [
               item(0, Icons.home_outlined, 'Overview'),
               item(1, Icons.view_list_outlined, 'Models'),
-              Expanded(
+              item(2, Icons.photo_library_outlined, 'Gallery'),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 6),
                 child: Center(
                   child: Material(
                     color: PL.red,
@@ -346,8 +354,8 @@ class _PitNav extends StatelessWidget {
                   ),
                 ),
               ),
-              item(2, Icons.bar_chart_outlined, 'Costs'),
-              item(3, Icons.more_horiz, 'More'),
+              item(3, Icons.bar_chart_outlined, 'Costs'),
+              item(4, Icons.more_horiz, 'More'),
             ],
           ),
         ),

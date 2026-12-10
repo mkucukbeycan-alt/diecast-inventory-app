@@ -1,0 +1,462 @@
+// Shared photo Gallery (separate from each model's own photo).
+//
+// Firestore, under users/{uid}:
+//   gallery/{photoId}  url, thumbUrl, ratio (w/h), bytes, added (ms),
+//                      caption, albums [albumId], models [itemId],
+//                      modelOf (itemId when it is a model's own photo)
+//   albums/{albumId}   name, models [itemId], cover (photoId, '' = random),
+//                      created, updated (ms), ord
+//   meta/gallery       cols (1-3), order ('recent' | 'name' | 'own')
+//
+// A photo is stored once; albums only list it. A model's own photo added to
+// the Gallery reuses the model's file, and the Gallery never deletes it.
+import 'dart:async';
+import 'dart:math';
+import 'dart:typed_data';
+
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_storage/firebase_storage.dart';
+import 'package:flutter/foundation.dart' show compute;
+import 'package:image/image.dart' as im;
+import 'package:image_picker/image_picker.dart' show XFile;
+import 'package:material_ui/material_ui.dart';
+
+import 'models.dart';
+import 'store.dart';
+
+List<String> _strs(Object? x) => [
+  if (x is List)
+    for (final v in x)
+      if ('$v'.isNotEmpty) '$v',
+];
+
+int _int(Object? x) => x is num ? x.toInt() : int.tryParse('$x') ?? 0;
+
+class GPhoto {
+  final String id;
+  final Map<String, dynamic> raw;
+  GPhoto(this.id, this.raw);
+
+  String get url => '${raw['url'] ?? ''}';
+  String get thumbUrl {
+    final t = '${raw['thumbUrl'] ?? ''}';
+    return t.isEmpty ? url : t;
+  }
+
+  String get caption => '${raw['caption'] ?? ''}'.trim();
+  List<String> get albums => _strs(raw['albums']);
+  List<String> get models => _strs(raw['models']);
+  int get added => _int(raw['added']);
+  int get bytes => _int(raw['bytes']);
+  double? get ratio => raw['ratio'] is num && (raw['ratio'] as num) > 0
+      ? (raw['ratio'] as num).toDouble()
+      : null;
+
+  /// The model whose own photo this is ('' for Gallery uploads).
+  String get modelOf => '${raw['modelOf'] ?? ''}';
+  bool get isModelPhoto => modelOf.isNotEmpty;
+  DateTime get addedAt => DateTime.fromMillisecondsSinceEpoch(added);
+}
+
+class GAlbum {
+  final String id;
+  final Map<String, dynamic> raw;
+  GAlbum(this.id, this.raw);
+
+  String get name {
+    final n = '${raw['name'] ?? ''}'.trim();
+    return n.isEmpty ? 'Untitled album' : n;
+  }
+
+  List<String> get models => _strs(raw['models']);
+
+  /// Chosen cover photo; '' means a random photo each time.
+  String get cover => '${raw['cover'] ?? ''}';
+  int get created => _int(raw['created']);
+  int get updated => _int(raw['updated']) > 0 ? _int(raw['updated']) : created;
+  num get ord => (raw['ord'] as num?) ?? created;
+}
+
+/// Upload progress shown while photos go up.
+class UploadState {
+  final int done, total;
+  final String? error;
+  const UploadState(this.done, this.total, [this.error]);
+}
+
+class Gallery {
+  final Store st;
+  Gallery(this.st);
+
+  List<GPhoto> photos = []; // newest first
+  List<GAlbum> albums = [];
+  int cols = 3;
+  String order = 'recent';
+  bool loaded = false;
+
+  /// Changes each time the Albums view opens, for random covers.
+  int coverSeed = Random().nextInt(1 << 30);
+
+  final upload = ValueNotifier<UploadState?>(null);
+  final _subs = <StreamSubscription>[];
+
+  CollectionReference<Map<String, dynamic>> get photosRef =>
+      st.root.collection('gallery');
+  CollectionReference<Map<String, dynamic>> get albumsRef =>
+      st.root.collection('albums');
+  DocumentReference<Map<String, dynamic>> get metaRef => st.metaRef('gallery');
+
+  void start() {
+    _subs.add(
+      photosRef.snapshots().listen((q) {
+        photos = q.docs.map((d) => GPhoto(d.id, d.data())).toList()
+          ..sort((a, b) => b.added.compareTo(a.added));
+        loaded = true;
+        st.changed();
+      }, onError: st.reportError),
+    );
+    _subs.add(
+      albumsRef.snapshots().listen((q) {
+        albums = q.docs.map((d) => GAlbum(d.id, d.data())).toList();
+        st.changed();
+      }, onError: st.reportError),
+    );
+    _subs.add(
+      metaRef.snapshots().listen((d) {
+        final m = d.data() ?? const {};
+        cols = _int(m['cols']).clamp(1, 3);
+        if (m['cols'] == null) cols = 3;
+        order = '${m['order'] ?? 'recent'}';
+        st.changed();
+      }, onError: st.reportError),
+    );
+  }
+
+  void dispose() {
+    for (final s in _subs) {
+      s.cancel();
+    }
+    upload.dispose();
+  }
+
+  // ---------------- reading ----------------
+
+  GPhoto? photo(String id) {
+    for (final p in photos) {
+      if (p.id == id) return p;
+    }
+    return null;
+  }
+
+  GAlbum? album(String id) {
+    for (final a in albums) {
+      if (a.id == id) return a;
+    }
+    return null;
+  }
+
+  List<GPhoto> photosIn(String albumId) =>
+      photos.where((p) => p.albums.contains(albumId)).toList();
+
+  /// Albums in the order chosen in Gallery settings.
+  List<GAlbum> get sortedAlbums {
+    final l = List.of(albums);
+    switch (order) {
+      case 'name':
+        l.sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+      case 'own':
+        l.sort((a, b) => a.ord.compareTo(b.ord));
+      default:
+        l.sort((a, b) => b.updated.compareTo(a.updated));
+    }
+    return l;
+  }
+
+  /// The chosen cover, or a random photo of the album (new per visit).
+  GPhoto? coverOf(GAlbum a) {
+    final list = photosIn(a.id);
+    if (list.isEmpty) return null;
+    if (a.cover.isNotEmpty) {
+      for (final p in list) {
+        if (p.id == a.cover) return p;
+      }
+    }
+    return list[Random(coverSeed ^ a.id.hashCode).nextInt(list.length)];
+  }
+
+  /// Photos linked to the model [itemId] (photo links only).
+  List<GPhoto> photosOfModel(String itemId) =>
+      photos.where((p) => p.models.contains(itemId)).toList();
+
+  List<GAlbum> albumsOfModel(String itemId) =>
+      sortedAlbums.where((a) => a.models.contains(itemId)).toList();
+
+  /// The Gallery entry made from this model's own photo, if any.
+  GPhoto? modelPhotoEntry(Item it) {
+    for (final p in photos) {
+      if (p.modelOf == it.id && (p.url == it.imgUrl || p.url == it.thumbUrl)) {
+        return p;
+      }
+    }
+    return null;
+  }
+
+  int get bytesUsed =>
+      photos.where((p) => !p.isModelPhoto).fold(0, (s, p) => s + p.bytes);
+
+  // ---------------- writing ----------------
+  // Not awaited past the local write, as elsewhere in the app.
+
+  void _batch(
+    Iterable<String> ids,
+    void Function(WriteBatch b, DocumentReference<Map<String, dynamic>> ref)
+    each,
+  ) {
+    final bs = <WriteBatch>[st.db.batch()];
+    var n = 0;
+    for (final id in ids) {
+      if (n == 400) {
+        bs.add(st.db.batch());
+        n = 0;
+      }
+      each(bs.last, photosRef.doc(id));
+      n++;
+    }
+    for (final b in bs) {
+      b.commit().catchError(st.reportError);
+    }
+  }
+
+  void _touch(Iterable<String> albumIds) {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    for (final a in albumIds) {
+      albumsRef
+          .doc(a)
+          .set({'updated': now}, SetOptions(merge: true))
+          .catchError(st.reportError);
+    }
+  }
+
+  void setCols(int n) {
+    cols = n;
+    st.changed();
+    metaRef
+        .set({'cols': n}, SetOptions(merge: true))
+        .catchError(st.reportError);
+  }
+
+  void setOrder(String o) {
+    order = o;
+    st.changed();
+    metaRef
+        .set({'order': o}, SetOptions(merge: true))
+        .catchError(st.reportError);
+  }
+
+  /// Saves the albums' own order (used with order 'own').
+  void reorderAlbums(List<GAlbum> list) {
+    final b = st.db.batch();
+    for (var i = 0; i < list.length; i++) {
+      b.set(albumsRef.doc(list[i].id), {'ord': i}, SetOptions(merge: true));
+    }
+    b.commit().catchError(st.reportError);
+  }
+
+  void setCaption(String photoId, String text) => photosRef
+      .doc(photoId)
+      .set({
+        'caption': text.replaceAll('\n', ' ').trim(),
+      }, SetOptions(merge: true))
+      .catchError(st.reportError);
+
+  void addToAlbums(Iterable<String> photoIds, Iterable<String> albumIds) {
+    if (albumIds.isEmpty) return;
+    _batch(
+      photoIds,
+      (b, ref) => b.set(ref, {
+        'albums': FieldValue.arrayUnion(albumIds.toList()),
+      }, SetOptions(merge: true)),
+    );
+    _touch(albumIds);
+  }
+
+  void removeFromAlbum(Iterable<String> photoIds, String albumId) {
+    final a = album(albumId);
+    _batch(
+      photoIds,
+      (b, ref) => b.set(ref, {
+        'albums': FieldValue.arrayRemove([albumId]),
+      }, SetOptions(merge: true)),
+    );
+    // A chosen cover that leaves the album goes back to random.
+    if (a != null && photoIds.contains(a.cover)) setCover(albumId, '');
+  }
+
+  void linkModels(Iterable<String> photoIds, Iterable<String> itemIds) =>
+      _batch(
+        photoIds,
+        (b, ref) => b.set(ref, {
+          'models': FieldValue.arrayUnion(itemIds.toList()),
+        }, SetOptions(merge: true)),
+      );
+
+  void unlinkModel(String photoId, String itemId) => photosRef
+      .doc(photoId)
+      .set({
+        'models': FieldValue.arrayRemove([itemId]),
+      }, SetOptions(merge: true))
+      .catchError(st.reportError);
+
+  /// Deletes photos from the Gallery and every album. Files are removed
+  /// from storage too, except a model's own photo (or any file a model
+  /// still uses), which stays on its model page.
+  void deletePhotos(Iterable<String> ids) {
+    final list = [for (final id in ids) ?photo(id)];
+    final used = {
+      for (final it in st.items) ...[it.imgUrl, it.thumbUrl],
+    }..remove('');
+    _batch(list.map((p) => p.id), (b, ref) => b.delete(ref));
+    for (final p in list) {
+      for (final a in albums.where((a) => a.cover == p.id)) {
+        setCover(a.id, '');
+      }
+      if (p.isModelPhoto) continue;
+      for (final u in {p.url, '${p.raw['thumbUrl'] ?? ''}'}) {
+        if (u.isEmpty || used.contains(u)) continue;
+        try {
+          FirebaseStorage.instance.refFromURL(u).delete().catchError((_) {});
+        } catch (_) {}
+      }
+    }
+  }
+
+  String createAlbum(String name, {List<String> models = const []}) {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final ref = albumsRef.doc();
+    ref
+        .set({
+          'name': name.trim(),
+          'models': models,
+          'cover': '',
+          'created': now,
+          'updated': now,
+          'ord': albums.length,
+        })
+        .catchError(st.reportError);
+    return ref.id;
+  }
+
+  void renameAlbum(String id, String name) => albumsRef
+      .doc(id)
+      .set({'name': name.trim()}, SetOptions(merge: true))
+      .catchError(st.reportError);
+
+  void setCover(String albumId, String photoId) => albumsRef
+      .doc(albumId)
+      .set({'cover': photoId}, SetOptions(merge: true))
+      .catchError(st.reportError);
+
+  void setAlbumModels(String albumId, List<String> itemIds) => albumsRef
+      .doc(albumId)
+      .set({'models': itemIds}, SetOptions(merge: true))
+      .catchError(st.reportError);
+
+  /// Deletes the album only; its photos stay in All photos.
+  void deleteAlbum(String id) {
+    _batch(
+      photosIn(id).map((p) => p.id),
+      (b, ref) => b.set(ref, {
+        'albums': FieldValue.arrayRemove([id]),
+      }, SetOptions(merge: true)),
+    );
+    albumsRef.doc(id).delete().catchError(st.reportError);
+  }
+
+  /// Adds a model's own photo to the Gallery, reusing its file (no copy).
+  String addModelPhoto(Item it) {
+    final have = modelPhotoEntry(it);
+    if (have != null) return have.id;
+    final ref = photosRef.doc();
+    ref
+        .set({
+          'url': it.imgUrl.isNotEmpty ? it.imgUrl : it.thumbUrl,
+          'thumbUrl': it.thumbUrl.isNotEmpty ? it.thumbUrl : it.imgUrl,
+          'added': DateTime.now().millisecondsSinceEpoch,
+          'modelOf': it.id,
+          'models': [it.id],
+          'albums': <String>[],
+          'caption': '',
+        })
+        .catchError(st.reportError);
+    return ref.id;
+  }
+
+  /// Uploads [files] at full resolution, each with a small thumbnail for
+  /// the grid. Optionally puts them straight into [albumId].
+  Future<void> uploadFiles(List<XFile> files, {String? albumId}) async {
+    if (files.isEmpty) return;
+    var done = 0;
+    String? err;
+    upload.value = UploadState(0, files.length);
+    final dir = FirebaseStorage.instance.ref('users/${st.uid}/images');
+    for (final f in files) {
+      try {
+        final bytes = await f.readAsBytes();
+        final thumb = await compute(_thumb, bytes);
+        final stamp = DateTime.now().millisecondsSinceEpoch;
+        final id = 'g${stamp}_$done';
+        final name = f.name.toLowerCase();
+        final ext = name.endsWith('.png')
+            ? 'png'
+            : name.endsWith('.webp')
+            ? 'webp'
+            : name.endsWith('.heic')
+            ? 'heic'
+            : 'jpg';
+        final type = ext == 'jpg' ? 'image/jpeg' : 'image/$ext';
+        final a = dir.child('$id.$ext');
+        await a
+            .putData(bytes, SettableMetadata(contentType: type))
+            .timeout(const Duration(minutes: 5));
+        String thumbUrl = '';
+        if (thumb != null) {
+          final t = dir.child('${id}_t.jpg');
+          await t
+              .putData(thumb.$1, SettableMetadata(contentType: 'image/jpeg'))
+              .timeout(const Duration(minutes: 1));
+          thumbUrl = await t.getDownloadURL();
+        }
+        await photosRef.doc().set({
+          'url': await a.getDownloadURL(),
+          'thumbUrl': thumbUrl,
+          'ratio': ?thumb?.$2,
+          'bytes': bytes.length,
+          'added': stamp,
+          'caption': '',
+          'albums': [?albumId],
+          'models': <String>[],
+        });
+      } catch (e) {
+        err = 'Some photos could not be added ($e).';
+      }
+      done++;
+      upload.value = UploadState(done, files.length, err);
+    }
+    if (albumId != null) _touch([albumId]);
+    // Leave the finished bar up briefly, longer when something failed.
+    await Future.delayed(Duration(seconds: err == null ? 2 : 8));
+    upload.value = null;
+  }
+}
+
+/// Grid thumbnail (longest side 640 px) and the photo's width/height ratio.
+/// Null when the picture can't be read here (it then shows the full file).
+(Uint8List, double)? _thumb(Uint8List bytes) {
+  final src = im.decodeImage(bytes);
+  if (src == null) return null;
+  final o = im.bakeOrientation(src);
+  final t = o.width >= o.height
+      ? (o.width > 640 ? im.copyResize(o, width: 640) : o)
+      : (o.height > 640 ? im.copyResize(o, height: 640) : o);
+  return (im.encodeJpg(t, quality: 82), o.width / o.height);
+}

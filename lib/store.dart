@@ -6,6 +6,7 @@ import 'package:cloud_firestore/cloud_firestore.dart' hide Settings;
 import 'package:material_ui/material_ui.dart';
 
 import 'edit.dart';
+import 'gallery.dart';
 import 'models.dart';
 import 'sales.dart';
 import 'money.dart';
@@ -42,7 +43,16 @@ class Store extends ChangeNotifier {
 
   Money get money => Money(rates, settings);
 
+  /// Shared photo Gallery (see gallery.dart).
+  late final Gallery gallery = Gallery(this);
+
+  /// Tells the screens that something changed (used by [gallery]).
+  void changed() => notifyListeners();
+
+  void reportError(Object e) => _onError(e);
+
   void start() {
+    gallery.start();
     _subs.add(
       itemsRef.snapshots().listen((q) {
         items = q.docs.map((d) => Item(d.id, d.data())).toList();
@@ -346,6 +356,7 @@ class Store extends ChangeNotifier {
 
   @override
   void dispose() {
+    gallery.dispose();
     for (final s in _subs) {
       s.cancel();
     }

@@ -1,4 +1,6 @@
 // More: exchange rates and settings, wish list, import, Gemini key, account.
+import 'gallery_sheets.dart';
+
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:firebase_auth/firebase_auth.dart';
@@ -257,6 +259,17 @@ class _MorePageState extends State<MorePage> {
               title: const Text('Tidy scales'),
               subtitle: const Text('Write every scale as - 1/64 -'),
               onTap: () => _tidyScales(context, st),
+            ),
+          ),
+          Card(
+            child: ListTile(
+              leading: const Icon(
+                Icons.photo_library_outlined,
+                color: PL.purple,
+              ),
+              title: const Text('Gallery settings'),
+              subtitle: const Text('Album order and storage used'),
+              onTap: () => GallerySettingsPage.open(context),
             ),
           ),
           Card(
