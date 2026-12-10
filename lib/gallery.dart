@@ -391,6 +391,39 @@ class Gallery {
     return ref.id;
   }
 
+  /// Adds the own photos of [items] in one go (links, no copies). Skips
+  /// models without a photo and those already in. Returns how many.
+  int addModelPhotos(Iterable<Item> items) {
+    final todo = [
+      for (final it in items)
+        if (it.hasPicture && modelPhotoEntry(it) == null) it,
+    ];
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final bs = <WriteBatch>[st.db.batch()];
+    var n = 0;
+    for (var i = 0; i < todo.length; i++) {
+      final it = todo[i];
+      if (n == 400) {
+        bs.add(st.db.batch());
+        n = 0;
+      }
+      bs.last.set(photosRef.doc(), {
+        'url': it.imgUrl.isNotEmpty ? it.imgUrl : it.thumbUrl,
+        'thumbUrl': it.thumbUrl.isNotEmpty ? it.thumbUrl : it.imgUrl,
+        'added': now - i, // keeps the list order
+        'modelOf': it.id,
+        'models': [it.id],
+        'albums': <String>[],
+        'caption': '',
+      });
+      n++;
+    }
+    for (final b in bs) {
+      b.commit().catchError(st.reportError);
+    }
+    return todo.length;
+  }
+
   /// Uploads [files] at full resolution, each with a small thumbnail for
   /// the grid. Optionally puts them straight into [albumId].
   Future<void> uploadFiles(List<XFile> files, {String? albumId}) async {
