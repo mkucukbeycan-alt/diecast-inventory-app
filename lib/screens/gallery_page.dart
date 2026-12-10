@@ -490,7 +490,7 @@ class _FeedItem extends StatelessWidget {
       for (final id in p.models)
         if (itemById(st, id) case final it?) modelName(it),
     ];
-    final d = p.addedAt;
+    final d = p.whenAt;
     return GestureDetector(
       onTap: onTap,
       onLongPress: onLongPress,
@@ -681,7 +681,7 @@ class _GalleryPageState extends State<GalleryPage> with _Selecting {
       body = [];
       final groups = <String, List<GPhoto>>{};
       for (final p in photos) {
-        final d = p.addedAt;
+        final d = p.whenAt;
         groups
             .putIfAbsent('${_months[d.month - 1]} ${d.year}', () => [])
             .add(p);

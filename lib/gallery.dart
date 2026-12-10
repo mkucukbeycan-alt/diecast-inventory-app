@@ -17,6 +17,7 @@ import 'dart:typed_data';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_storage/firebase_storage.dart';
 import 'package:flutter/foundation.dart' show compute;
+import 'package:http/http.dart' as http;
 import 'package:image/image.dart' as im;
 import 'package:image_picker/image_picker.dart' show XFile;
 import 'package:material_ui/material_ui.dart';
@@ -47,6 +48,12 @@ class GPhoto {
   List<String> get albums => _strs(raw['albums']);
   List<String> get models => _strs(raw['models']);
   int get added => _int(raw['added']);
+
+  /// When the photo was taken (from the camera's EXIF data), 0 if unknown.
+  int get taken => _int(raw['taken']);
+
+  /// Date used for sorting and month groups: taken, else added.
+  int get when => taken > 0 ? taken : added;
   int get bytes => _int(raw['bytes']);
   double? get ratio => raw['ratio'] is num && (raw['ratio'] as num) > 0
       ? (raw['ratio'] as num).toDouble()
@@ -56,6 +63,7 @@ class GPhoto {
   String get modelOf => '${raw['modelOf'] ?? ''}';
   bool get isModelPhoto => modelOf.isNotEmpty;
   DateTime get addedAt => DateTime.fromMillisecondsSinceEpoch(added);
+  DateTime get whenAt => DateTime.fromMillisecondsSinceEpoch(when);
 }
 
 class GAlbum {
@@ -110,7 +118,7 @@ class Gallery {
     _subs.add(
       photosRef.snapshots().listen((q) {
         photos = q.docs.map((d) => GPhoto(d.id, d.data())).toList()
-          ..sort((a, b) => b.added.compareTo(a.added));
+          ..sort((a, b) => b.when.compareTo(a.when));
         loaded = true;
         st.changed();
       }, onError: st.reportError),
@@ -424,6 +432,37 @@ class Gallery {
     return todo.length;
   }
 
+  /// Gallery uploads that don't have a date taken yet (model photos are
+  /// skipped: their files carry no camera date).
+  List<GPhoto> get undated =>
+      photos.where((p) => !p.isModelPhoto && p.raw['taken'] == null).toList();
+
+  /// Reads the date taken of earlier uploads from their files. Photos
+  /// without one are marked (taken: 0) so they aren't read again.
+  Future<int> readDates({void Function(int done, int total)? progress}) async {
+    final list = undated;
+    var found = 0;
+    for (var i = 0; i < list.length; i++) {
+      progress?.call(i, list.length);
+      int? t;
+      try {
+        final r = await http
+            .get(Uri.parse(list[i].url))
+            .timeout(const Duration(minutes: 2));
+        if (r.statusCode == 200) t = await compute(_exifDateOf, r.bodyBytes);
+      } catch (_) {
+        continue; // try again next time
+      }
+      if (t != null) found++;
+      photosRef
+          .doc(list[i].id)
+          .set({'taken': t ?? 0}, SetOptions(merge: true))
+          .catchError(st.reportError);
+    }
+    progress?.call(list.length, list.length);
+    return found;
+  }
+
   /// Uploads [files] at full resolution, each with a small thumbnail for
   /// the grid. Optionally puts them straight into [albumId].
   Future<void> uploadFiles(List<XFile> files, {String? albumId}) async {
@@ -463,6 +502,7 @@ class Gallery {
           'url': await a.getDownloadURL(),
           'thumbUrl': thumbUrl,
           'ratio': ?thumb?.$2,
+          'taken': ?thumb?.$3,
           'bytes': bytes.length,
           'added': stamp,
           'caption': '',
@@ -482,14 +522,43 @@ class Gallery {
   }
 }
 
-/// Grid thumbnail (longest side 640 px) and the photo's width/height ratio.
-/// Null when the picture can't be read here (it then shows the full file).
-(Uint8List, double)? _thumb(Uint8List bytes) {
+/// Grid thumbnail (longest side 640 px), the photo's width/height ratio and
+/// when it was taken (ms, null if the file doesn't say). Null when the
+/// picture can't be read here (it then shows the full file).
+(Uint8List, double, int?)? _thumb(Uint8List bytes) {
   final src = im.decodeImage(bytes);
   if (src == null) return null;
+  final taken = _exifDate(src.exif);
   final o = im.bakeOrientation(src);
   final t = o.width >= o.height
       ? (o.width > 640 ? im.copyResize(o, width: 640) : o)
       : (o.height > 640 ? im.copyResize(o, height: 640) : o);
-  return (im.encodeJpg(t, quality: 82), o.width / o.height);
+  return (im.encodeJpg(t, quality: 82), o.width / o.height, taken);
+}
+
+/// Date taken from EXIF ("2024:05:01 18:30:12"), as local time in ms.
+int? _exifDate(im.ExifData? exif) {
+  if (exif == null) return null;
+  for (final v in [
+    exif.exifIfd[0x9003], // DateTimeOriginal
+    exif.exifIfd[0x9004], // DateTimeDigitized
+    exif.imageIfd[0x0132], // DateTime
+  ]) {
+    final m = RegExp(r'(\d{4}):(\d{2}):(\d{2})[ T](\d{2}):(\d{2}):(\d{2})')
+        .firstMatch(v?.toString() ?? '');
+    if (m == null) continue;
+    final p = [for (var i = 1; i <= 6; i++) int.parse(m[i]!)];
+    if (p[0] < 1990 || p[1] < 1 || p[1] > 12 || p[2] < 1) continue;
+    return DateTime(p[0], p[1], p[2], p[3], p[4], p[5]).millisecondsSinceEpoch;
+  }
+  return null;
+}
+
+/// Date taken read from a JPEG's EXIF only (no full decode).
+int? _exifDateOf(Uint8List bytes) {
+  try {
+    return _exifDate(im.decodeJpgExif(bytes));
+  } catch (_) {
+    return null;
+  }
 }
