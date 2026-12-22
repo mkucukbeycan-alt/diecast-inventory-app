@@ -1,3 +1,3 @@
 key length 10
-TP.TRY.MT02: 144 months, latest 2026-12 = 43.73%
-TP.USD.MT02: 144 months, latest 2026-12 = 2.83%
+TP.TRY.MT02: 144 months, latest 2026-12 = 43.885%
+TP.USD.MT02: 144 months, latest 2026-12 = 2.885%
