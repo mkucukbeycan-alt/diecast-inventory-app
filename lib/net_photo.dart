@@ -33,8 +33,12 @@ class NetPhoto extends StatelessWidget {
         errorWidget: errorWidget,
       );
     }
+    // Flutter sets the address of the browser's <img> only when creating it.
+    // If a reused list row gets a photo that is already loaded, the old <img>
+    // stays and shows the previous model's picture. The key forces a new one.
     return Image.network(
       imageUrl,
+      key: ValueKey(imageUrl),
       fit: fit,
       width: width,
       height: height,
